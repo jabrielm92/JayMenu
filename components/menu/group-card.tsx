@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, GitCompareIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, EyeIcon, EyeOffIcon, GitCompareIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
 import { useState } from "react";
 import {
   deleteExtraAction,
   detachGroupAction,
   moveLinkAction,
+  setLinkPosHiddenAction,
   resetOverridesAction,
   unlinkGroupAction,
   updateExtraAction,
@@ -59,6 +60,7 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
           {group.overriddenFields.includes("name") && <ResetButton label="Reset name to shared" onClick={() => reset([{ kind: "group", field: "name" }])} />}
         </div>
         <SharedBadge group={group} />
+        {group.posHidden && <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">not on order screen</span>}
         <Button variant="ghost" size="xs" className="ml-auto sm:ml-0" onClick={() => copy.copyGroup({ item, group })}>
           <CopyIcon /> Copy to items
         </Button>
@@ -72,6 +74,9 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
             </DropdownMenuItem>
             <DropdownMenuItem disabled={last} onClick={() => run(() => moveLinkAction({ linkId: group.linkId, direction: "down" }))}>
               <ArrowDownIcon /> Move down
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => run(() => setLinkPosHiddenAction({ linkId: group.linkId, posHidden: !group.posHidden }))}>
+              {group.posHidden ? <EyeIcon /> : <EyeOffIcon />} {group.posHidden ? "Show in order-screen pop-up" : "Hide from order-screen pop-up"}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCompareOpen(true)}>

@@ -5,7 +5,8 @@
  * (prefixes, pinned modifier groups, All Mods) and the always-visible category bar.
  * Modifiers always apply to the selected ticket line; any modifier group can be applied from any category.
  */
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { visibleNow } from "@/lib/order/timeslots";
 import { toast } from "sonner";
 import { saveOrderAction } from "@/app/order/[storeId]/actions";
 import { BAR_COLS, place } from "@/lib/menu/layout";
@@ -33,7 +34,18 @@ type Popup =
 
 export function OrderScreen({ data }: { data: PosData }) {
   const lk = useMemo(() => buildLookups(data), [data]);
-  const categories = useMemo(() => data.menu.categories.filter((c) => c.isActive || c.modGroupId), [data]);
+  // What shows right now: not hidden on the order screen, and inside its time slots (unless "Show all times").
+  const [now, setNow] = useState(() => new Date());
+  const [allTimes, setAllTimes] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const shown = useCallback(
+    (x: { posHidden?: boolean; timeSlotIds?: string[] }) => !x.posHidden && (allTimes || visibleNow(x.timeSlotIds, data.timeSlots, now)),
+    [allTimes, data.timeSlots, now],
+  );
+  const categories = useMemo(() => data.menu.categories.filter((c) => (c.isActive || c.modGroupId) && shown(c)), [data, shown]);
   const firstCategory = useMemo(() => {
     const placed = place(categories.map((c) => ({ ...c, row: c.barRow, col: c.barCol })), BAR_COLS);
     return [...placed].sort((a, b) => a.row - b.row || a.col - b.col)[0]?.id ?? null;
@@ -51,9 +63,11 @@ export function OrderScreen({ data }: { data: PosData }) {
 
   // Mod Bar: this category's pins first, then the global ones.
   const pinned = useMemo(() => {
-    const ids = [...data.pins.filter((p) => p.categoryId === category?.id), ...data.pins.filter((p) => p.categoryId === null)].map((p) => p.groupId);
+    const ids = [...data.pins.filter((p) => p.categoryId === category?.id), ...data.pins.filter((p) => p.categoryId === null)]
+      .filter((p) => shown(p) && shown(lk.templates.get(p.groupId) ?? { posHidden: true }))
+      .map((p) => p.groupId);
     return [...new Set(ids)].map((id) => lk.templates.get(id)).filter((t) => !!t);
-  }, [data.pins, category?.id, lk]);
+  }, [data.pins, category?.id, lk, shown]);
 
   const modsView = category?.modGroupId ? groupView(lk, selected?.itemId ?? null, category.modGroupId) : null;
 
@@ -82,9 +96,12 @@ export function OrderScreen({ data }: { data: PosData }) {
   const addItem = (item: ResolvedItem) => {
     const t = addLine(ticket, { id: item.id, name: item.name, priceCents: item.priceCents }, newId);
     setTicket(t);
-    const groups = itemGroups(lk, item.id);
-    if (groups.some((g) => g.min > 0)) {
-      setPopup({ kind: "groups", title: item.name, line: t.lines.at(-1)!, groups, required: true });
+    const groups = itemGroups(lk, item.id).filter((g) => allTimes || visibleNow(lk.templates.get(g.groupId)?.timeSlotIds, data.timeSlots, now));
+    const required = groups.some((g) => g.min > 0);
+    // Per item: pop-up "always", only "required" (default), or "never".
+    const popup = item.posPopup === "never" ? false : item.posPopup === "always" ? groups.length > 0 : required;
+    if (popup) {
+      setPopup({ kind: "groups", title: item.name, line: t.lines.at(-1)!, groups, required });
     }
   };
 
@@ -126,6 +143,8 @@ export function OrderScreen({ data }: { data: PosData }) {
         {category ? (
           <ItemGrid
             category={category}
+            shown={shown}
+            itemsById={lk.items}
             folderId={folderId}
             onItem={addItem}
             onFolder={setFolderId}
@@ -164,6 +183,8 @@ export function OrderScreen({ data }: { data: PosData }) {
         onSave={save}
         onClear={() => setTicket(emptyTicket())}
         onOrders={() => setPopup({ kind: "orders" })}
+        allTimes={data.timeSlots.length ? allTimes : null}
+        onAllTimes={() => setAllTimes((v) => !v)}
       />
 
       {popup?.kind === "groups" && (
@@ -197,7 +218,7 @@ export function OrderScreen({ data }: { data: PosData }) {
       )}
       {popup?.kind === "library" && (
         <ModLibrary
-          templates={data.templates}
+          templates={data.templates.filter((t) => shown(t))}
           onClose={() => setPopup(null)}
           onPick={(groupId) => {
             setPopup(null);

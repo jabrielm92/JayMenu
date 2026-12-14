@@ -91,4 +91,7 @@ export const choiceOf = (g: GroupView, o: PosOption): ModChoice => ({
 
 /** The item's own groups, in its order, for the add-item pop-up. */
 export const itemGroups = (lk: Lookups, itemId: string) =>
-  (lk.items.get(itemId)?.groups ?? []).map((g) => groupView(lk, itemId, g.groupId)).filter((g): g is GroupView => !!g);
+  (lk.items.get(itemId)?.groups ?? [])
+    .filter((g) => !g.posHidden) // hidden from this item's order-screen pop-up
+    .map((g) => groupView(lk, itemId, g.groupId))
+    .filter((g): g is GroupView => !!g);

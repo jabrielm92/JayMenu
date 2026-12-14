@@ -3,13 +3,13 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { GroupLibrary } from "@/components/groups/group-library";
 import { requireAdmin } from "@/lib/auth/guard";
-import { getEditorData } from "@/lib/menu/queries";
+import { getPosData } from "@/lib/order/pos-data";
 
 async function GroupsContent({ params }: PageProps<"/stores/[storeId]/groups">) {
   await connection();
   await requireAdmin();
   const { storeId } = await params;
-  const data = await getEditorData(storeId);
+  const data = await getPosData(storeId);
   if (!data) notFound();
   // Selection (?group=) is read from the URL on the client.
   return <GroupLibrary data={data} />;

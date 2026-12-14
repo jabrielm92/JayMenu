@@ -877,6 +877,10 @@ export function createChangeEngine(db: DB) {
     categoryId: string;
     color: string | null;
     folderId: string | null;
+    posHidden: boolean;
+    posName: string | null;
+    posPopup: "always" | "required" | "never";
+    timeSlotIds: string[];
   };
 
   function createItem(categoryId: string, data: Pick<ItemData, "name" | "priceCents"> & Partial<ItemData>) {
@@ -905,6 +909,10 @@ export function createChangeEngine(db: DB) {
       if (patch.sortOrder !== undefined && patch.sortOrder !== item.sortOrder) parts.push(`position → ${patch.sortOrder}`);
       if (patch.categoryId !== undefined && patch.categoryId !== item.categoryId) parts.push("moved category");
       if (patch.color !== undefined && patch.color !== item.color) parts.push(patch.color ? `button color → ${patch.color}` : "button color reset");
+      if (patch.posHidden !== undefined && patch.posHidden !== item.posHidden) parts.push(patch.posHidden ? "hidden on order screen" : "shown on order screen");
+      if (patch.posName !== undefined && patch.posName !== item.posName) parts.push(patch.posName ? `button name → "${patch.posName}"` : "button name reset");
+      if (patch.posPopup !== undefined && patch.posPopup !== item.posPopup) parts.push(`pop-up → ${patch.posPopup}`);
+      if (patch.timeSlotIds !== undefined) parts.push("order-screen times updated");
       if (patch.folderId !== undefined && patch.folderId !== item.folderId) parts.push(patch.folderId ? "moved into a folder" : "moved out of its folder");
       return { storeId: item.category.storeId, summary: `${item.name}: ${parts.join(", ") || "updated"}`, scope: "none" };
     });
@@ -963,27 +971,42 @@ export function createChangeEngine(db: DB) {
   }
 
   /** Place items / folders on a category's item grid (one change). Moving onto a used cell is a swap — send both. */
-  function setGridPositions(categoryId: string, cells: { kind: "item" | "folder"; id: string; row: number | null; col: number | null }[]) {
+  function setGridPositions(categoryId: string, cells: { kind: "item" | "folder" | "shortcut"; id: string; row: number | null; col: number | null }[]) {
     return run(async (tx, rec) => {
-      const cat = await tx.category.findUnique({ where: { id: categoryId }, include: { items: true, folders: true } });
+      const cat = await tx.category.findUnique({ where: { id: categoryId }, include: { items: true, folders: true, shortcuts: { include: { item: true } } } });
       if (!cat) throw new ChangeError("Category not found.");
       const cols = cat.gridCols ?? readPosSettings((await tx.store.findUnique({ where: { id: cat.storeId } }))?.posSettings).gridCols;
       // Where each button is displayed now (per container: main grid or a folder), to name only real moves.
       const top = [
         ...cat.folders.map((f) => ({ id: `folder:${f.id}`, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol })),
         ...cat.items.filter((i) => !i.folderId).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })),
+        ...cat.shortcuts.filter((x) => !x.folderId).map((x) => ({ id: `shortcut:${x.id}`, name: x.item.name, sortOrder: 1000 + x.sortOrder, row: x.gridRow, col: x.gridCol })),
       ];
       const inFolders = cat.folders.flatMap((f) =>
-        place(cat.items.filter((i) => i.folderId === f.id).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })), cols),
+        place(
+          [
+            ...cat.items.filter((i) => i.folderId === f.id).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })),
+            ...cat.shortcuts.filter((x) => x.folderId === f.id).map((x) => ({ id: `shortcut:${x.id}`, name: x.item.name, sortOrder: 1000 + x.sortOrder, row: x.gridRow, col: x.gridCol })),
+          ],
+          cols,
+        ),
       );
       const shown = new Map([...place(top, cols), ...inFolders].map((p) => [p.id, `${p.row}:${p.col}`]));
       const moved: string[] = [];
       for (const c of cells) {
         if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > cols)) throw new ChangeError(`Pick a cell in the ${cols}-column grid.`);
-        const row = c.kind === "item" ? cat.items.find((i) => i.id === c.id) : cat.folders.find((f) => f.id === c.id);
+        const row =
+          c.kind === "item"
+            ? cat.items.find((i) => i.id === c.id)
+            : c.kind === "folder"
+              ? cat.folders.find((f) => f.id === c.id)
+              : (() => {
+                  const x = cat.shortcuts.find((y) => y.id === c.id);
+                  return x ? { ...x, name: x.item.name } : undefined;
+                })();
         if (!row) throw new ChangeError("That button isn't in this category.");
         if (row.gridRow === c.row && row.gridCol === c.col) continue;
-        await rec.update(c.kind === "item" ? "item" : "gridFolder", c.id, { gridRow: c.row, gridCol: c.col });
+        await rec.update(c.kind === "item" ? "item" : c.kind === "folder" ? "gridFolder" : "gridShortcut", c.id, { gridRow: c.row, gridCol: c.col });
         if (c.row === null || shown.get(`${c.kind}:${c.id}`) !== `${c.row}:${c.col}`) moved.push(row.name);
       }
       return { storeId: cat.storeId, summary: `${cat.name} grid: ${moved.length ? `moved ${nameList(moved, "buttons")}` : "layout saved"}`, scope: "none" };
@@ -1000,7 +1023,7 @@ export function createChangeEngine(db: DB) {
     });
   }
 
-  function updateFolder(folderId: string, patch: Partial<{ name: string; color: string | null }>) {
+  function updateFolder(folderId: string, patch: Partial<{ name: string; color: string | null; posHidden: boolean; timeSlotIds: string[] }>) {
     return run(async (tx, rec) => {
       const f = await tx.gridFolder.findUnique({ where: { id: folderId }, include: { category: true } });
       if (!f) throw new ChangeError("Folder not found.");
@@ -1028,28 +1051,169 @@ export function createChangeEngine(db: DB) {
       const ids = [...new Set(groupIds)];
       const groups = await tx.modifierGroup.findMany({ where: { storeId, id: { in: ids } } });
       if (groups.length !== ids.length) throw new ChangeError("Modifier group not found.");
-      for (const old of await tx.modBarPin.findMany({ where: { storeId, categoryId } })) await rec.delete("modBarPin", old.id);
-      for (const [i, groupId] of ids.entries()) await rec.create("modBarPin", { storeId, categoryId, groupId, sortOrder: i });
+      const old = await tx.modBarPin.findMany({ where: { storeId, categoryId } });
+      const keepSlots = new Map(old.map((p) => [p.groupId, p.timeSlotIds])); // a pin keeps its time slots when reordered
+      for (const o of old) await rec.delete("modBarPin", o.id);
+      for (const [i, groupId] of ids.entries()) await rec.create("modBarPin", { storeId, categoryId, groupId, sortOrder: i, timeSlotIds: keepSlots.get(groupId) ?? [] });
       const list = ids.map((id) => groups.find((g) => g.id === id)!.name).join(", ") || "none";
       return { storeId, summary: `Mod Bar for ${cat ? cat.name : "every category"}: ${list}`, scope: "none" };
     });
   }
 
   /** Order-screen settings for a modifier group: type tag, allowed prefixes, prefix price rules. Always shared. */
-  function setGroupPosSettings(groupId: string, patch: Partial<{ type: string | null; allowedPrefixes: string[]; prefixPriceRules: Record<string, string> | null }>) {
+  function setGroupPosSettings(
+    groupId: string,
+    patch: Partial<{ type: string | null; allowedPrefixes: string[]; prefixPriceRules: Record<string, string> | null; posHidden: boolean; posColor: string | null; timeSlotIds: string[] }>,
+  ) {
     return run(async (tx, rec) => {
       const g = await storeIdForGroup(tx, groupId);
       const data: Data = {};
       if (patch.type !== undefined) data.type = patch.type?.trim().toLowerCase() || null;
       if (patch.allowedPrefixes !== undefined) data.allowedPrefixes = [...new Set(patch.allowedPrefixes)];
       if (patch.prefixPriceRules !== undefined) data.prefixPriceRules = patch.prefixPriceRules && Object.keys(patch.prefixPriceRules).length ? patch.prefixPriceRules : Prisma.DbNull;
+      if (patch.posHidden !== undefined) data.posHidden = patch.posHidden;
+      if (patch.posColor !== undefined) data.posColor = patch.posColor;
+      if (patch.timeSlotIds !== undefined) data.timeSlotIds = [...new Set(patch.timeSlotIds)];
       await rec.update("modifierGroup", groupId, data);
       const parts = [
         patch.type !== undefined ? `type → ${data.type ?? "none"}` : null,
         patch.allowedPrefixes !== undefined ? `prefixes → ${patch.allowedPrefixes.join(", ") || "none"}` : null,
         patch.prefixPriceRules !== undefined ? "prefix prices updated" : null,
+        patch.posHidden !== undefined ? (patch.posHidden ? "hidden from All Mods" : "shown in All Mods") : null,
+        patch.posColor !== undefined ? (patch.posColor ? `button color → ${patch.posColor}` : "button color reset") : null,
+        patch.timeSlotIds !== undefined ? "order-screen times updated" : null,
       ].filter(Boolean);
       return { storeId: g.storeId, summary: `${g.name}: ${parts.join(", ")}`, scope: "all" };
+    });
+  }
+
+  /** Order-screen settings of a shared modifier (applies on every item): short name, color, show/hide. */
+  function setModifierPos(modifierId: string, patch: Partial<{ posName: string | null; posColor: string | null; posHidden: boolean }>) {
+    return run(async (tx, rec) => {
+      const m = await getModifier(tx, modifierId);
+      const data: Data = {};
+      if (patch.posName !== undefined) data.posName = patch.posName?.trim() || null;
+      if (patch.posColor !== undefined) data.posColor = patch.posColor;
+      if (patch.posHidden !== undefined) data.posHidden = patch.posHidden;
+      await rec.update("modifier", modifierId, data);
+      const parts = [
+        patch.posName !== undefined ? (data.posName ? `button name → "${data.posName}"` : "button name reset") : null,
+        patch.posColor !== undefined ? (patch.posColor ? `button color → ${patch.posColor}` : "button color reset") : null,
+        patch.posHidden !== undefined ? (patch.posHidden ? "hidden on order screen" : "shown on order screen") : null,
+      ].filter(Boolean);
+      return { storeId: m.group.storeId, summary: `${m.name} (${m.group.name}): ${parts.join(", ")}`, scope: "all" };
+    });
+  }
+
+  /** Move a modifier up / down within its modifier group (order in pop-ups and on the menu). */
+  function moveModifier(modifierId: string, direction: "up" | "down") {
+    return run(async (tx, rec) => {
+      const m = await getModifier(tx, modifierId);
+      const mods = await tx.modifier.findMany({ where: { groupId: m.groupId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+      const i = mods.findIndex((x) => x.id === modifierId);
+      const j = direction === "up" ? i - 1 : i + 1;
+      if (j < 0 || j >= mods.length) throw new ChangeError(`${m.name} is already ${direction === "up" ? "first" : "last"}.`);
+      [mods[i], mods[j]] = [mods[j], mods[i]];
+      for (const [k, x] of mods.entries()) if (x.sortOrder !== k) await rec.update("modifier", x.id, { sortOrder: k });
+      return { storeId: m.group.storeId, summary: `${m.group.name}: moved ${m.name} ${direction}`, scope: "all" };
+    });
+  }
+
+  /** Show / hide one of an item's modifier groups in its order-screen pop-up. */
+  function setLinkPosHidden(linkId: string, posHidden: boolean) {
+    return run(async (tx, rec) => {
+      const l = await getLink(tx, linkId);
+      await rec.update("itemGroupLink", linkId, { posHidden });
+      return { storeId: l.group.storeId, summary: `${l.item.name}: ${l.group.name} ${posHidden ? "hidden from" : "shown in"} the order-screen pop-up`, scope: "item" };
+    });
+  }
+
+  function setPinTimeSlots(pinId: string, timeSlotIds: string[]) {
+    return run(async (tx, rec) => {
+      const pin = await tx.modBarPin.findUnique({ where: { id: pinId }, include: { group: true } });
+      if (!pin) throw new ChangeError("Pin not found.");
+      await rec.update("modBarPin", pinId, { timeSlotIds: [...new Set(timeSlotIds)] });
+      return { storeId: pin.storeId, summary: `Mod Bar pin ${pin.group.name}: times updated`, scope: "none" };
+    });
+  }
+
+  // ----- Time slots -----
+
+  type SlotData = { name: string; days: number[]; start: string; end: string };
+  const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+  function checkSlot(d: Partial<SlotData>) {
+    if (d.name !== undefined && !d.name.trim()) throw new ChangeError("Name is required.");
+    if (d.days !== undefined && (!d.days.length || d.days.some((x) => !Number.isInteger(x) || x < 0 || x > 6))) throw new ChangeError("Pick at least one day.");
+    if ((d.start !== undefined && !TIME.test(d.start)) || (d.end !== undefined && !TIME.test(d.end))) throw new ChangeError("Use times like 06:00.");
+  }
+
+  function createTimeSlot(storeId: string, d: SlotData) {
+    return run(async (tx, rec) => {
+      checkSlot(d);
+      const slots = await tx.posTimeSlot.findMany({ where: { storeId } });
+      await rec.create("posTimeSlot", { storeId, name: d.name.trim(), days: [...new Set(d.days)].sort(), start: d.start, end: d.end, sortOrder: await nextSortOrder(slots) });
+      return { storeId, summary: `Added time slot "${d.name.trim()}" (${d.start}–${d.end})`, scope: "none" };
+    });
+  }
+
+  function updateTimeSlot(slotId: string, d: Partial<SlotData>) {
+    return run(async (tx, rec) => {
+      const slot = await tx.posTimeSlot.findUnique({ where: { id: slotId } });
+      if (!slot) throw new ChangeError("Time slot not found.");
+      checkSlot(d);
+      await rec.update("posTimeSlot", slotId, { ...d, ...(d.name ? { name: d.name.trim() } : {}), ...(d.days ? { days: [...new Set(d.days)].sort() } : {}) });
+      return { storeId: slot.storeId, summary: `Time slot "${slot.name}" updated`, scope: "none" };
+    });
+  }
+
+  /** Delete a time slot; things using it lose that slot (and show at all times if it was their only one). */
+  function deleteTimeSlot(slotId: string) {
+    return run(async (tx, rec) => {
+      const slot = await tx.posTimeSlot.findUnique({ where: { id: slotId } });
+      if (!slot) throw new ChangeError("Time slot not found.");
+      const has = { timeSlotIds: { has: slotId } };
+      const strip = (ids: string[]) => ({ timeSlotIds: ids.filter((x) => x !== slotId) });
+      for (const r of await tx.category.findMany({ where: { storeId: slot.storeId, ...has } })) await rec.update("category", r.id, strip(r.timeSlotIds));
+      for (const r of await tx.item.findMany({ where: { category: { storeId: slot.storeId }, ...has } })) await rec.update("item", r.id, strip(r.timeSlotIds));
+      for (const r of await tx.gridFolder.findMany({ where: { category: { storeId: slot.storeId }, ...has } })) await rec.update("gridFolder", r.id, strip(r.timeSlotIds));
+      for (const r of await tx.gridShortcut.findMany({ where: { category: { storeId: slot.storeId }, ...has } })) await rec.update("gridShortcut", r.id, strip(r.timeSlotIds));
+      for (const r of await tx.modBarPin.findMany({ where: { storeId: slot.storeId, ...has } })) await rec.update("modBarPin", r.id, strip(r.timeSlotIds));
+      for (const r of await tx.modifierGroup.findMany({ where: { storeId: slot.storeId, ...has } })) await rec.update("modifierGroup", r.id, strip(r.timeSlotIds));
+      await rec.delete("posTimeSlot", slotId);
+      return { storeId: slot.storeId, summary: `Deleted time slot "${slot.name}"`, scope: "none" };
+    });
+  }
+
+  // ----- Shortcut buttons -----
+
+  /** Put an existing item on another category's grid (same item, not a copy). */
+  function createShortcut(categoryId: string, itemId: string, folderId: string | null = null) {
+    return run(async (tx, rec) => {
+      const cat = await tx.category.findUnique({ where: { id: categoryId }, include: { shortcuts: true, folders: true } });
+      const item = await tx.item.findUnique({ where: { id: itemId }, include: { category: true } });
+      if (!cat || !item) throw new ChangeError("Not found.");
+      if (item.category.storeId !== cat.storeId) throw new ChangeError("Item belongs to a different store.");
+      if (folderId && !cat.folders.some((f) => f.id === folderId)) throw new ChangeError("Folder not found.");
+      await rec.create("gridShortcut", { categoryId, itemId, folderId, sortOrder: await nextSortOrder(cat.shortcuts) });
+      return { storeId: cat.storeId, summary: `${cat.name}: added a shortcut to ${item.name}`, scope: "none" };
+    });
+  }
+
+  function updateShortcut(shortcutId: string, patch: Partial<{ color: string | null; posHidden: boolean; timeSlotIds: string[]; folderId: string | null }>) {
+    return run(async (tx, rec) => {
+      const x = await tx.gridShortcut.findUnique({ where: { id: shortcutId }, include: { item: true, category: true } });
+      if (!x) throw new ChangeError("Shortcut not found.");
+      await rec.update("gridShortcut", shortcutId, patch);
+      return { storeId: x.category.storeId, summary: `${x.category.name}: shortcut to ${x.item.name} updated`, scope: "none" };
+    });
+  }
+
+  function deleteShortcut(shortcutId: string) {
+    return run(async (tx, rec) => {
+      const x = await tx.gridShortcut.findUnique({ where: { id: shortcutId }, include: { item: true, category: true } });
+      if (!x) throw new ChangeError("Shortcut not found.");
+      await rec.delete("gridShortcut", shortcutId);
+      return { storeId: x.category.storeId, summary: `${x.category.name}: removed the shortcut to ${x.item.name}`, scope: "none" };
     });
   }
 
@@ -1215,6 +1379,16 @@ export function createChangeEngine(db: DB) {
     setGroupPosSettings,
     moveLink,
     setPosSettings,
+    setModifierPos,
+    moveModifier,
+    setLinkPosHidden,
+    setPinTimeSlots,
+    createTimeSlot,
+    updateTimeSlot,
+    deleteTimeSlot,
+    createShortcut,
+    updateShortcut,
+    deleteShortcut,
     undo,
     latestUndoable,
     publish,

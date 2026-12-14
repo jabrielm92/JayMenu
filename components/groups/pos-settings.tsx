@@ -3,7 +3,11 @@
 /** Order-screen settings for a modifier group: type tag (Modifier Library grouping), allowed prefixes and their prices. */
 import { setGroupPosSettingsAction } from "@/app/stores/[storeId]/actions";
 import { useChange } from "@/components/editor/use-change";
-import { useMenuTemplates } from "@/components/editor/menu-data";
+import { useMenuTemplates, useMenuTimeSlots } from "@/components/editor/menu-data";
+import { ColorPicker } from "@/components/layout/color-picker";
+import { SlotPicker } from "@/components/layout/time-slots";
+import { Switch } from "@/components/ui/switch";
+import { PosModifiers } from "./pos-modifiers";
 import type { TemplateSummary } from "@/lib/menu/resolve";
 import { changedRules, DEFAULT_PRICE_RULES, PREFIXES, PRICE_RULE_LABEL, PRICE_RULES, priceRules, type Prefix, type PriceRule } from "@/lib/order/prefixes";
 import { cn } from "@/lib/utils";
@@ -11,6 +15,7 @@ import { cn } from "@/lib/utils";
 export function PosSettings({ template }: { template: TemplateSummary }) {
   const { run } = useChange();
   const templates = useMenuTemplates();
+  const slots = useMenuTimeSlots();
   const types = [...new Set(templates.map((t) => t.type).filter((t): t is string => !!t))].sort();
   const allowed = new Set(template.allowedPrefixes);
   const rules = priceRules(template.prefixPriceRules);
@@ -32,6 +37,16 @@ export function PosSettings({ template }: { template: TemplateSummary }) {
         <p className="text-xs text-muted-foreground">How this modifier group behaves on the order screen. Applies to every item.</p>
       </div>
       <div className="space-y-4 p-3">
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <Switch checked={!template.posHidden} onCheckedChange={(v) => save({ posHidden: !v })} aria-label="Show in All Mods" /> Show in All Mods (Modifier Library)
+          </label>
+        </div>
+        <div className="space-y-1">
+          <span className="text-xs text-muted-foreground">Default button color for these modifiers</span>
+          <ColorPicker value={template.posColor} onChange={(posColor) => save({ posColor })} defaultLabel="Theme default" />
+        </div>
+        <SlotPicker slots={slots} value={template.timeSlotIds} onChange={(timeSlotIds) => save({ timeSlotIds })} label="Available" />
         <label className="flex flex-wrap items-center gap-2 text-sm">
           <span className="w-28 text-muted-foreground">Type</span>
           <input
@@ -84,6 +99,7 @@ export function PosSettings({ template }: { template: TemplateSummary }) {
             </div>
           )}
         </div>
+        <PosModifiers template={template} />
       </div>
     </section>
   );

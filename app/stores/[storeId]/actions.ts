@@ -202,6 +202,10 @@ const itemPatch = z.object({
   categoryId: id.optional(),
   color: hex.nullable().optional(),
   folderId: id.nullable().optional(),
+  posHidden: z.boolean().optional(),
+  posName: z.string().trim().max(40).nullable().optional(),
+  posPopup: z.enum(["always", "required", "never"]).optional(),
+  timeSlotIds: z.array(id).max(20).optional(),
 });
 
 export async function createItemAction(input: unknown) {
@@ -277,7 +281,7 @@ export async function setBarPositionsAction(input: unknown) {
 
 export async function setGridPositionsAction(input: unknown) {
   return act(
-    z.object({ categoryId: id, cells: z.array(z.object({ kind: z.enum(["item", "folder"]), id, row: pos, col: pos })).min(1).max(200) }),
+    z.object({ categoryId: id, cells: z.array(z.object({ kind: z.enum(["item", "folder", "shortcut"]), id, row: pos, col: pos })).min(1).max(300) }),
     input,
     (d) => changes().setGridPositions(d.categoryId, d.cells),
   );
@@ -288,7 +292,7 @@ export async function createFolderAction(input: unknown) {
 }
 
 export async function updateFolderAction(input: unknown) {
-  return act(z.object({ folderId: id, patch: z.object({ name: name.optional(), color: hex.nullable().optional() }) }), input, (d) =>
+  return act(z.object({ folderId: id, patch: z.object({ name: name.optional(), color: hex.nullable().optional(), posHidden: z.boolean().optional(), timeSlotIds: z.array(id).max(20).optional() }) }), input, (d) =>
     changes().updateFolder(d.folderId, d.patch),
   );
 }
@@ -311,6 +315,9 @@ export async function setGroupPosSettingsAction(input: unknown) {
         type: z.string().trim().max(40).nullable().optional(),
         allowedPrefixes: z.array(z.enum(PREFIXES)).max(6).optional(),
         prefixPriceRules: z.partialRecord(z.enum(PREFIXES), z.enum(PRICE_RULES)).nullable().optional(),
+        posHidden: z.boolean().optional(),
+        posColor: hex.nullable().optional(),
+        timeSlotIds: z.array(id).max(20).optional(),
       }),
     }),
     input,
@@ -342,4 +349,55 @@ export async function setPosSettingsAction(input: unknown) {
 
 export async function moveLinkAction(input: unknown) {
   return act(z.object({ linkId: id, direction: z.enum(["up", "down"]) }), input, (d) => changes().moveLink(d.linkId, d.direction));
+}
+
+export async function setModifierPosAction(input: unknown) {
+  return act(
+    z.object({ modifierId: id, patch: z.object({ posName: z.string().trim().max(40).nullable().optional(), posColor: hex.nullable().optional(), posHidden: z.boolean().optional() }) }),
+    input,
+    (d) => changes().setModifierPos(d.modifierId, d.patch),
+  );
+}
+
+export async function moveModifierAction(input: unknown) {
+  return act(z.object({ modifierId: id, direction: z.enum(["up", "down"]) }), input, (d) => changes().moveModifier(d.modifierId, d.direction));
+}
+
+export async function setLinkPosHiddenAction(input: unknown) {
+  return act(z.object({ linkId: id, posHidden: z.boolean() }), input, (d) => changes().setLinkPosHidden(d.linkId, d.posHidden));
+}
+
+export async function setPinTimeSlotsAction(input: unknown) {
+  return act(z.object({ pinId: id, timeSlotIds: z.array(id).max(20) }), input, (d) => changes().setPinTimeSlots(d.pinId, d.timeSlotIds));
+}
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use times like 06:00");
+const slot = z.object({ name, days: z.array(z.number().int().min(0).max(6)).min(1).max(7), start: hhmm, end: hhmm });
+
+export async function createTimeSlotAction(input: unknown) {
+  return act(z.object({ storeId: id, slot }), input, (d) => changes().createTimeSlot(d.storeId, d.slot));
+}
+
+export async function updateTimeSlotAction(input: unknown) {
+  return act(z.object({ slotId: id, patch: slot.partial() }), input, (d) => changes().updateTimeSlot(d.slotId, d.patch));
+}
+
+export async function deleteTimeSlotAction(input: unknown) {
+  return act(z.object({ slotId: id }), input, (d) => changes().deleteTimeSlot(d.slotId));
+}
+
+export async function createShortcutAction(input: unknown) {
+  return act(z.object({ categoryId: id, itemId: id, folderId: id.nullable().optional() }), input, (d) => changes().createShortcut(d.categoryId, d.itemId, d.folderId ?? null));
+}
+
+export async function updateShortcutAction(input: unknown) {
+  return act(
+    z.object({ shortcutId: id, patch: z.object({ color: hex.nullable().optional(), posHidden: z.boolean().optional(), timeSlotIds: z.array(id).max(20).optional(), folderId: id.nullable().optional() }) }),
+    input,
+    (d) => changes().updateShortcut(d.shortcutId, d.patch),
+  );
+}
+
+export async function deleteShortcutAction(input: unknown) {
+  return act(z.object({ shortcutId: id }), input, (d) => changes().deleteShortcut(d.shortcutId));
 }

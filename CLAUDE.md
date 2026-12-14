@@ -23,6 +23,7 @@
 - Auth: login is OFF unless `REQUIRE_LOGIN=true` (owner's choice). Keep calling `requireAdmin()` (lib/auth/guard.ts) at the top of every page content component and server action so it works when turned on. `/api/public/*` always stays open.
 - The app ships one store, Big Demo Diner (`prisma/big-demo-data.ts`); `/` redirects to it. Demo Diner exists only as a test fixture (`test/fixtures/demo-diner.ts`).
 - Order screen (POS): `/order/[storeId]`. Ticket logic is pure in `lib/order/ticket.ts` (tested); prefix price rules in `lib/order/prefixes.ts`; grid placement in `lib/menu/layout.ts`. Attached groups go through the resolver (`components/pos/pos-model.ts`), library groups use the shared group. Orders are saved by `lib/order/orders.ts` (not menu edits, so no ChangeLog). Layout/pins/prefix settings ARE menu edits → `lib/menu/changes.ts`.
+- Order-screen customization: settings JSON on Store (`lib/order/settings.ts`, theme via CSS vars in `components/pos/theme.tsx`); time slots (`lib/order/timeslots.ts`, ids stored in `timeSlotIds[]` arrays); `posHidden`/`posName`/`posColor`/`posPopup` fields; `GridShortcut`. All edited through `lib/menu/changes.ts`.
 - `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits.
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 

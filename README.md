@@ -87,9 +87,17 @@ Open **`/order`** (or **Order screen** in the editor's top bar). Built for a lan
 
 The order screen uses the **draft** menu and the resolver, so per-item modifier-group changes apply there too, and editor changes show up immediately.
 
-## POS Layout (editor)
+## POS Layout (editor) — full control of the order screen
 
-**POS Layout** tab: category bar positions and colors, each category's item grid (move / swap, gaps, colors, folders), "mods" categories, and Mod Bar pins (per category and for every category). Each modifier group's page has an **Order screen** section for its type tag (groups the Modifier Library), allowed prefixes and prefix prices. An item's modifier-group order (⋯ → Move up / down) is the order in its pop-up. All of these are normal changes: logged, undoable, and kept on Publish.
+Everything here only affects the order screen (not the customer menu), is undoable, and is kept on Publish.
+
+- **POS Settings**: background, default item / category / folder / modifier button colors, accent (Save, Done, All Mods), button text size, category bar rows × columns, item grid columns. Default look: white background, green buttons.
+- **Time slots**: named windows (e.g. Breakfast, Mon–Fri 06:00–11:00; overnight allowed). Attach them to categories, items, folders, shortcuts, Mod Bar pins and modifier groups. The order screen's **All times** switch shows everything.
+- **Category bar & item grids**: drag-and-drop (mouse) or select → Move / row & column (touch); gaps allowed; colors; folders; **shortcuts** (an item from another category on this grid — same item, not a copy); **Show on order screen**; **Button name** (short label).
+- **Per item**: modifier pop-up opens *always*, *only if required* (default) or *never*; on an item's modifier-group card (⋯) **Hide from order-screen pop-up**; group order (⋯ → Move up / down) = pop-up order.
+- **Per modifier group** (Modifier Groups → Order screen): show in All Mods, default button color, time slots, type tag, allowed prefixes and prefix prices; each modifier's button name, color, show/hide and order.
+- **Mod Bar pins** per category and for every category, each with optional time slots.
+- **Pizza halves**: tickets print each topping with its position — `1st 1/2 Pepperoni`, `2nd 1/2 Mushrooms`, `3rd 1/4 Olives`. Prefix buttons appear in the modifier pop-ups (and on the Mod Bar only while a "mods" category is open).
 
 ## Public API
 

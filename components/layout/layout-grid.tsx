@@ -19,7 +19,10 @@ export function LayoutGrid({
   minHeight = 52,
   cols = 6,
   background = "#ffffff",
+  onDropMove,
 }: {
+  /** Drag-and-drop (mouse): drop `key` onto a cell. Touch uses select + Move. */
+  onDropMove?: (key: string, row: number, col: number) => void;
   cells: GridCell[];
   rows: number;
   selectedKey: string | null;
@@ -46,6 +49,8 @@ export function LayoutGrid({
               type="button"
               aria-label={`Empty cell row ${row} column ${col}`}
               onClick={() => moving && onTarget(row, col)}
+              onDragOver={(e) => onDropMove && e.preventDefault()}
+              onDrop={(e) => onDropMove?.(e.dataTransfer.getData("text/plain"), row, col)}
               style={{ minHeight }}
               className={cn("rounded-md border border-dashed border-gray-400/40", moving && "border-amber-500/80 bg-amber-300/15 hover:bg-amber-300/30")}
             />
@@ -55,6 +60,13 @@ export function LayoutGrid({
             key={c.key}
             type="button"
             onClick={() => (moving && !sel ? onTarget(row, col) : onSelect(c.key))}
+            draggable={!!onDropMove}
+            onDragStart={(e) => e.dataTransfer.setData("text/plain", c.key)}
+            onDragOver={(e) => onDropMove && e.preventDefault()}
+            onDrop={(e) => {
+              const k = e.dataTransfer.getData("text/plain");
+              if (k && k !== c.key) onDropMove?.(k, row, col);
+            }}
             style={{ background: c.color, color: textOn(c.color), minHeight }}
             className={cn(
               "rounded-md px-1 text-center text-xs leading-tight font-semibold break-words",

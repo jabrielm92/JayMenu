@@ -22,7 +22,13 @@ export function ItemGrid({
   onBack,
   modsView,
   onModOption,
+  shown,
+  itemsById,
 }: {
+  /** Is a button shown right now (not hidden on the order screen, and within its time slots)? */
+  shown: (x: { posHidden?: boolean; timeSlotIds?: string[] }) => boolean;
+  /** For shortcut buttons (items from other categories). */
+  itemsById: Map<string, ResolvedItem>;
   category: ResolvedCategory;
   folderId: string | null;
   onItem: (item: ResolvedItem) => void;
@@ -55,15 +61,21 @@ export function ItemGrid({
   }
 
   const folder = folderId ? category.folders.find((f) => f.id === folderId) : null;
-  type Cell = { id: string; name: string; sortOrder: number; row: number | null; col: number | null; item?: ResolvedItem; folder?: { id: string; color: string | null } };
-  const cells: Cell[] = folder
-    ? category.items.filter((i) => i.folderId === folder.id).map((i) => ({ id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, item: i }))
-    : [
-        ...category.folders.map((f) => ({ id: f.id, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol, folder: f })),
-        ...category.items
-          .filter((i) => !i.folderId || !category.folders.some((f) => f.id === i.folderId))
-          .map((i) => ({ id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, item: i })),
-      ];
+  type Cell = { id: string; name: string; sortOrder: number; row: number | null; col: number | null; item?: ResolvedItem; color?: string | null; folder?: { id: string; color: string | null } };
+  const inThis = (fid: string | null | undefined) => (folder ? fid === folder.id : !fid || !category.folders.some((f) => f.id === fid));
+  const shortcuts: Cell[] = category.shortcuts
+    .filter((x) => inThis(x.folderId) && shown(x) && itemsById.has(x.itemId))
+    .map((x) => {
+      const item = itemsById.get(x.itemId)!;
+      return { id: `sc:${x.id}`, name: item.posName ?? item.name, sortOrder: 1000 + x.sortOrder, row: x.gridRow, col: x.gridCol, item, color: x.color ?? item.color };
+    });
+  const items: Cell[] = category.items
+    .filter((i) => inThis(i.folderId) && shown(i))
+    .map((i) => ({ id: i.id, name: i.posName ?? i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, item: i, color: i.color }));
+  const folders: Cell[] = folder
+    ? []
+    : category.folders.filter((f) => shown(f)).map((f) => ({ id: f.id, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol, folder: f }));
+  const cells: Cell[] = [...folders, ...items, ...shortcuts];
   const placed = place(cells, cols);
   const rows = rowsNeeded(placed, 4);
 
@@ -88,7 +100,7 @@ export function ItemGrid({
               <PosButton
                 key={c.id}
                 style={cellStyle(c.row, c.col)}
-                color={c.item!.color ?? theme.itemColor}
+                color={c.color ?? theme.itemColor}
                 disabled={!c.item!.isAvailable}
                 title={c.item!.isAvailable ? undefined : "Unavailable"}
                 onClick={() => onItem(c.item!)}
@@ -158,7 +170,7 @@ export function CategoryBar({ categories, activeId, onSelect }: { categories: Re
       <div className={cn("grid gap-1.5", rows > theme.barRows && "max-h-[40vh] overflow-y-auto")} style={{ ...colsStyle(theme.barCols), gridTemplateRows: `repeat(${rows}, auto)` }}>
         {placed.map((c) => (
           <PosButton key={c.id} style={cellStyle(c.row, c.col)} color={c.color ?? theme.categoryColor} selected={c.id === activeId} onClick={() => onSelect(c.id)}>
-            {c.name}
+            {c.posName ?? c.name}
           </PosButton>
         ))}
       </div>

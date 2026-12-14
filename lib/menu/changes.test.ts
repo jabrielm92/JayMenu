@@ -440,3 +440,59 @@ describe("order-screen layout edits", () => {
     expect((await db.category.findUniqueOrThrow({ where: { id: cat.id } })).modGroupId).toBe(groupId("Side"));
   });
 });
+
+describe("order-screen customization", () => {
+  it("visibility, short names, pop-up rules, modifier order, time slots and shortcuts — undoable", async () => {
+    const { itemId, groupId, mod, link } = await ids();
+    const cats = await db.category.findMany({ where: { storeId: DEMO_STORE_ID }, orderBy: { sortOrder: "asc" } });
+    const s0 = await dump();
+    const results = [];
+    results.push(await engine.updateItem(itemId("BLT"), { posHidden: true, posName: "B.L.T.", posPopup: "always" }));
+    results.push(await engine.updateCategory(cats[0].id, { posHidden: true, posName: "Bkfst", gridCols: 5 }));
+    results.push(await engine.setModifierPos(mod("Protein", "Turkey Bacon"), { posName: "T. Bacon", posColor: "#c94a77", posHidden: true }));
+    results.push(await engine.moveModifier(mod("Protein", "Pork Sausage"), "up"));
+    results.push(await engine.setLinkPosHidden(await link("Steak & Eggs", "Side"), true));
+    results.push(await engine.setGroupPosSettings(groupId("Protein"), { posHidden: true, posColor: "#123456" }));
+    results.push(await engine.createTimeSlot(DEMO_STORE_ID, { name: "Breakfast", days: [1, 2, 3, 4, 5], start: "06:00", end: "11:00" }));
+    const slot = await db.posTimeSlot.findFirstOrThrow({ where: { storeId: DEMO_STORE_ID } });
+    results.push(await engine.updateItem(itemId("Waffle & Meat"), { timeSlotIds: [slot.id] }));
+    results.push(await engine.setGroupPosSettings(groupId("Eggs Style"), { timeSlotIds: [slot.id] }));
+    results.push(await engine.createShortcut(cats[1].id, itemId("Waffle & Meat")));
+    const sc = await db.gridShortcut.findFirstOrThrow({ where: { categoryId: cats[1].id } });
+    results.push(await engine.setGridPositions(cats[1].id, [{ kind: "shortcut", id: sc.id, row: 2, col: 3 }]));
+    results.push(await engine.deleteTimeSlot(slot.id));
+    for (const r of results) expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+
+    const m = await (await import("@/test/db")).menu();
+    const blt = m.categories.flatMap((c) => c.items).find((i) => i.id === itemId("BLT"))!;
+    expect(blt).toMatchObject({ posHidden: true, posName: "B.L.T.", posPopup: "always" });
+    expect(m.categories.find((c) => c.id === cats[0].id)).toMatchObject({ posHidden: true, posName: "Bkfst", gridCols: 5 });
+    const protein = (await group("Two Eggs w/ Meat", "Protein")).modifiers.find((x) => x.modifierId === mod("Protein", "Turkey Bacon"))!;
+    expect(protein).toMatchObject({ posName: "T. Bacon", posColor: "#c94a77", posHidden: true });
+    expect((await group("Steak & Eggs", "Side")).posHidden).toBe(true);
+    expect((await group("Two Eggs w/ Meat", "Side")).posHidden).toBe(false);
+    expect(m.categories.find((c) => c.id === cats[1].id)!.shortcuts[0]).toMatchObject({ itemId: itemId("Waffle & Meat"), gridRow: 2, gridCol: 3 });
+    // Deleting the slot removed it from the item and the group.
+    expect((await db.item.findUniqueOrThrow({ where: { id: itemId("Waffle & Meat") } })).timeSlotIds).toEqual([]);
+    expect((await db.modifierGroup.findUniqueOrThrow({ where: { id: groupId("Eggs Style") } })).timeSlotIds).toEqual([]);
+
+    // Undo the slot delete: slot and its uses come back.
+    await engine.undo((results.at(-1) as { changeId: string }).changeId);
+    expect((await db.item.findUniqueOrThrow({ where: { id: itemId("Waffle & Meat") } })).timeSlotIds).toEqual([slot.id]);
+    for (const r of results.slice(0, -1).reverse()) expect((await engine.undo((r as { changeId: string }).changeId)).ok).toBe(true);
+    expect(await dump()).toEqual(s0);
+    expect(await db.posTimeSlot.count()).toBe(0);
+    expect(await db.gridShortcut.count()).toBe(0);
+  });
+
+  it("POS settings save, merge and undo", async () => {
+    const r1 = await engine.setPosSettings(DEMO_STORE_ID, { background: "#000000", textSize: "lg" });
+    const r2 = await engine.setPosSettings(DEMO_STORE_ID, { itemColor: "#c94a77" });
+    expect(r2).toMatchObject({ ok: true, summary: "Order screen settings: item buttons" });
+    const { readPosSettings } = await import("@/lib/order/settings");
+    expect(readPosSettings((await db.store.findUniqueOrThrow({ where: { id: DEMO_STORE_ID } })).posSettings)).toMatchObject({ background: "#000000", textSize: "lg", itemColor: "#c94a77" });
+    await engine.undo((r2 as { changeId: string }).changeId);
+    await engine.undo((r1 as { changeId: string }).changeId);
+    expect((await db.store.findUniqueOrThrow({ where: { id: DEMO_STORE_ID } })).posSettings).toBeNull();
+  });
+});

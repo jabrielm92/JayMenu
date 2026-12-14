@@ -14,6 +14,10 @@ import {
   setBarPositionsAction,
   setGridPositionsAction,
   setModBarPinsAction,
+  setPinTimeSlotsAction,
+  createShortcutAction,
+  updateShortcutAction,
+  deleteShortcutAction,
   updateCategoryAction,
   updateFolderAction,
   updateItemAction,
@@ -23,12 +27,14 @@ import { MenuDataProvider } from "@/components/editor/menu-data";
 import { useChange } from "@/components/editor/use-change";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { place, rowsNeeded } from "@/lib/menu/layout";
 import type { ResolvedCategory } from "@/lib/menu/resolve";
 import type { PosData } from "@/lib/order/pos-data";
 import { cn } from "@/lib/utils";
 import { ColorPicker } from "./color-picker";
 import { PosSettingsPanel } from "./pos-settings-panel";
+import { SlotPicker, TimeSlotsManager } from "./time-slots";
 import { LayoutGrid, type GridCell } from "./layout-grid";
 
 type Pos = { row: number; col: number };
@@ -62,7 +68,53 @@ function RowColPicker({ value, maxRow, maxCol, onPick }: { value: Pos; maxRow: n
   );
 }
 
-function PinList({ title, ids, data, onSave }: { title: string; ids: string[]; data: PosData; onSave: (ids: string[]) => void }) {
+/** Show on order screen · button name · time slots. */
+function ShowControls({
+  hidden,
+  onHidden,
+  name,
+  nameFallback,
+  onName,
+  slots,
+  timeSlotIds,
+  onSlots,
+}: {
+  hidden: boolean;
+  onHidden: (v: boolean) => void;
+  name?: string | null;
+  nameFallback?: string;
+  onName?: (v: string | null) => void;
+  slots: PosData["timeSlots"];
+  timeSlotIds: string[];
+  onSlots: (ids: string[]) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          <Switch checked={!hidden} onCheckedChange={(v) => onHidden(!v)} aria-label="Show on order screen" /> Show on order screen
+        </label>
+        {onName && (
+          <label className="flex items-center gap-2">
+            <span className="text-muted-foreground">Button name</span>
+            <Input
+              key={name ?? ""}
+              defaultValue={name ?? ""}
+              placeholder={nameFallback}
+              className="h-8 w-40"
+              onBlur={(e) => (e.target.value.trim() || null) !== (name ?? null) && onName(e.target.value.trim() || null)}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+          </label>
+        )}
+      </div>
+      <SlotPicker slots={slots} value={timeSlotIds} onChange={onSlots} />
+    </div>
+  );
+}
+
+function PinList({ title, pins, data, onSave, onSlots }: { title: string; pins: PosData["pins"]; data: PosData; onSave: (ids: string[]) => void; onSlots: (pinId: string, ids: string[]) => void }) {
+  const ids = pins.map((p) => p.groupId);
   const name = (id: string) => data.templates.find((t) => t.id === id)?.name ?? "?";
   const move = (i: number, d: -1 | 1) => {
     const next = [...ids];
@@ -75,7 +127,8 @@ function PinList({ title, ids, data, onSave }: { title: string; ids: string[]; d
       {ids.length === 0 && <p className="text-xs text-muted-foreground">Nothing pinned.</p>}
       <ol className="space-y-1">
         {ids.map((id, i) => (
-          <li key={id} className="flex items-center gap-1 rounded-md border px-2 py-1 text-sm">
+          <li key={id} className="space-y-1 rounded-md border px-2 py-1 text-sm">
+            <div className="flex items-center gap-1">
             <span className="flex-1">{name(id)}</span>
             <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
               <ArrowUpIcon />
@@ -86,6 +139,8 @@ function PinList({ title, ids, data, onSave }: { title: string; ids: string[]; d
             <Button variant="ghost" size="icon-xs" aria-label={`Unpin ${name(id)}`} onClick={() => onSave(ids.filter((x) => x !== id))}>
               <XIcon />
             </Button>
+            </div>
+            {data.timeSlots.length > 0 && <SlotPicker slots={data.timeSlots} value={pins[i].timeSlotIds} onChange={(v) => onSlots(pins[i].id, v)} />}
           </li>
         ))}
       </ol>
@@ -127,27 +182,34 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
   // ----- category bar -----
   const barPlaced = place(cats.map((c) => ({ ...c, key: c.id, row: c.barRow, col: c.barCol })), S.barCols);
   const barRows = rowsNeeded(barPlaced, S.barRows);
-  const barCells: GridCell[] = barPlaced.map((c) => ({ key: c.id, label: c.name, row: c.row, col: c.col, color: c.color ?? S.categoryColor, dim: !c.isActive && !c.modGroupId }));
-  const moveCategory = (to: Pos) => {
-    if (!cat) return;
-    const pos = withMove(barPlaced, cat.id, to);
+  const timed = (ids: string[] | undefined) => (ids?.length ? "⏱" : undefined);
+  const barCells: GridCell[] = barPlaced.map((c) => ({ key: c.id, label: c.posName ?? c.name, row: c.row, col: c.col, color: c.color ?? S.categoryColor, dim: c.posHidden || (!c.isActive && !c.modGroupId), marker: timed(c.timeSlotIds) }));
+  const moveCategory = (to: Pos, key = cat?.id) => {
+    if (!key) return;
+    const pos = withMove(barPlaced, key, to);
     setBarMoving(false);
     void run(() => setBarPositionsAction({ storeId: data.storeId, cells: [...pos].map(([categoryId, p]) => ({ categoryId, ...p })) }));
   };
 
   // ----- item grid -----
   const folder = cat && folderId ? cat.folders.find((f) => f.id === folderId) : undefined;
-  type Thing = { key: string; kind: "item" | "folder"; id: string; name: string; sortOrder: number; row: number | null; col: number | null; color: string; dim?: boolean; marker?: string };
+  type Thing = { key: string; kind: "item" | "folder" | "shortcut"; id: string; name: string; sortOrder: number; row: number | null; col: number | null; color: string; dim?: boolean; marker?: string };
+  const allItems = new Map(cats.flatMap((c) => c.items.map((i) => [i.id, i] as const)));
+  const inThis = (fid: string | null | undefined) => (folder ? fid === folder.id : !fid || !cat?.folders.some((f) => f.id === fid));
   const things: Thing[] = !cat
     ? []
-    : folder
-      ? cat.items.filter((i) => i.folderId === folder.id).map((i) => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? S.itemColor, dim: !i.isAvailable }))
-      : [
-          ...cat.folders.map((f): Thing => ({ key: `folder:${f.id}`, kind: "folder", id: f.id, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol, color: f.color ?? S.folderColor, marker: "▸" })),
-          ...cat.items
-            .filter((i) => !i.folderId || !cat.folders.some((f) => f.id === i.folderId))
-            .map((i): Thing => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? S.itemColor, dim: !i.isAvailable })),
-        ];
+    : [
+        ...(folder ? [] : cat.folders.map((f): Thing => ({ key: `folder:${f.id}`, kind: "folder", id: f.id, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol, color: f.color ?? S.folderColor, dim: f.posHidden, marker: [timed(f.timeSlotIds), "▸"].filter(Boolean).join(" ") }))),
+        ...cat.items
+          .filter((i) => inThis(i.folderId))
+          .map((i): Thing => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.posName ?? i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? S.itemColor, dim: !i.isAvailable || i.posHidden, marker: timed(i.timeSlotIds) })),
+        ...cat.shortcuts
+          .filter((x) => inThis(x.folderId) && allItems.has(x.itemId))
+          .map((x): Thing => {
+            const it = allItems.get(x.itemId)!;
+            return { key: `shortcut:${x.id}`, kind: "shortcut", id: x.id, name: it.posName ?? it.name, sortOrder: 1000 + x.sortOrder, row: x.gridRow, col: x.gridCol, color: x.color ?? it.color ?? S.itemColor, dim: x.posHidden, marker: [timed(x.timeSlotIds), "↗"].filter(Boolean).join(" ") };
+          }),
+      ];
   const placed = place(things, gridCols);
   const gridRows = rowsNeeded(placed, 3) + 1; // one spare row to move things into
   const selected = placed.find((p) => p.key === cellKey);
@@ -157,15 +219,15 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
       setGridPositionsAction({
         categoryId: cat.id,
         cells: [...pos].map(([key, p]) => {
-          const [kind, id] = key.split(":") as ["item" | "folder", string];
+          const [kind, id] = key.split(":") as ["item" | "folder" | "shortcut", string];
           return { kind, id, row: p.row, col: p.col };
         }),
       }),
     );
-  const moveCell = (to: Pos) => {
-    if (!selected) return;
+  const moveCell = (to: Pos, key = selected?.key) => {
+    if (!key) return;
     setCellMoving(false);
-    void saveGrid(withMove(placed, selected.key, to));
+    void saveGrid(withMove(placed, key, to));
   };
 
   const selectCategory = (id: string) => {
@@ -176,10 +238,12 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
     setBarMoving(false);
   };
 
-  const catPins = data.pins.filter((p) => p.categoryId === cat?.id).map((p) => p.groupId);
-  const globalPins = data.pins.filter((p) => p.categoryId === null).map((p) => p.groupId);
+  const catPins = data.pins.filter((p) => p.categoryId === cat?.id);
+  const globalPins = data.pins.filter((p) => p.categoryId === null);
   const selItem = selected?.kind === "item" ? cat?.items.find((i) => i.id === selected.id) : undefined;
   const selFolder = selected?.kind === "folder" ? cat?.folders.find((f) => f.id === selected.id) : undefined;
+  const selShortcut = selected?.kind === "shortcut" ? cat?.shortcuts.find((x) => x.id === selected.id) : undefined;
+  const scItem = selShortcut ? allItems.get(selShortcut.itemId) : undefined;
 
   return (
     <MenuDataProvider categories={data.menu.categories} templates={data.templates}>
@@ -196,13 +260,14 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
           </div>
 
           <PosSettingsPanel storeId={data.storeId} settings={S} />
+          <TimeSlotsManager storeId={data.storeId} slots={data.timeSlots} />
 
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
             {/* ---------- left: category bar + category settings + pins ---------- */}
             <div className="space-y-4">
               <section className="space-y-2">
                 <h2 className="font-semibold">Category bar</h2>
-                <LayoutGrid cells={barCells} rows={barRows + (barMoving ? 1 : 0)} selectedKey={cat?.id ?? null} moving={barMoving} onSelect={selectCategory} onTarget={(row, col) => moveCategory({ row, col })} minHeight={44} cols={S.barCols} background={S.background} />
+                <LayoutGrid cells={barCells} rows={barRows + (barMoving ? 1 : 0)} selectedKey={cat?.id ?? null} moving={barMoving} onSelect={selectCategory} onTarget={(row, col) => moveCategory({ row, col })} minHeight={44} cols={S.barCols} background={S.background} onDropMove={(key, row, col) => moveCategory({ row, col }, key)} />
               </section>
 
               {cat && (
@@ -221,6 +286,16 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                     <span className="text-xs text-muted-foreground">Color</span>
                     <ColorPicker value={cat.color} onChange={(color) => run(() => updateCategoryAction({ categoryId: cat.id, patch: { color } }))} />
                   </div>
+                  <ShowControls
+                    hidden={cat.posHidden}
+                    onHidden={(v) => run(() => updateCategoryAction({ categoryId: cat.id, patch: { posHidden: v } }))}
+                    name={cat.posName}
+                    nameFallback={cat.name}
+                    onName={(v) => run(() => updateCategoryAction({ categoryId: cat.id, patch: { posName: v } }))}
+                    slots={data.timeSlots}
+                    timeSlotIds={cat.timeSlotIds}
+                    onSlots={(v) => run(() => updateCategoryAction({ categoryId: cat.id, patch: { timeSlotIds: v } }))}
+                  />
                   <label className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="text-muted-foreground">Item grid columns</span>
                     <select
@@ -260,8 +335,8 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                     <h3 className="font-semibold">Mod Bar pins</h3>
                     <p className="text-xs text-muted-foreground">Modifier groups shown as buttons on the order screen&apos;s Mod Bar. “All Mods” always reaches every group.</p>
                   </div>
-                  <PinList title={`For ${cat.name}`} ids={catPins} data={data} onSave={(ids) => run(() => setModBarPinsAction({ storeId: data.storeId, categoryId: cat.id, groupIds: ids }))} />
-                  <PinList title="For every category" ids={globalPins} data={data} onSave={(ids) => run(() => setModBarPinsAction({ storeId: data.storeId, categoryId: null, groupIds: ids }))} />
+                  <PinList title={`For ${cat.name}`} pins={catPins} data={data} onSlots={(pinId, v) => run(() => setPinTimeSlotsAction({ pinId, timeSlotIds: v }))} onSave={(ids) => run(() => setModBarPinsAction({ storeId: data.storeId, categoryId: cat.id, groupIds: ids }))} />
+                  <PinList title="For every category" pins={globalPins} data={data} onSlots={(pinId, v) => run(() => setPinTimeSlotsAction({ pinId, timeSlotIds: v }))} onSave={(ids) => run(() => setModBarPinsAction({ storeId: data.storeId, categoryId: null, groupIds: ids }))} />
                 </section>
               )}
             </div>
@@ -296,6 +371,27 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                       </form>
                     )}
                     {!cat.modGroupId && (
+                      <select
+                        value=""
+                        aria-label="Add a shortcut to an item from another category"
+                        onChange={(e) => e.target.value && run(() => createShortcutAction({ categoryId: cat.id, itemId: e.target.value, folderId: folder?.id ?? null }))}
+                        className="h-8 max-w-48 rounded-md border bg-background px-2 text-sm"
+                      >
+                        <option value="">+ Shortcut to an item…</option>
+                        {cats
+                          .filter((c) => c.id !== cat.id && c.items.length)
+                          .map((c) => (
+                            <optgroup key={c.id} label={c.name}>
+                              {c.items.map((i) => (
+                                <option key={i.id} value={i.id}>
+                                  {i.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                      </select>
+                    )}
+                    {!cat.modGroupId && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -324,15 +420,17 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                     onTarget={(row, col) => moveCell({ row, col })}
                     cols={gridCols}
                     background={S.background}
+                    onDropMove={(key, row, col) => moveCell({ row, col }, key)}
                   />
                 )}
 
-                {selected && (selItem || selFolder) && (
+                {selected && (selItem || selFolder || selShortcut) && (
                   <section className="space-y-3 rounded-lg border p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="flex-1 font-semibold">
                         {selected.name}
                         {selFolder && <span className="ml-1 text-xs font-normal text-muted-foreground">folder</span>}
+                        {selShortcut && <span className="ml-1 text-xs font-normal text-muted-foreground">shortcut ↗ (same item, from {cats.find((c) => c.id === scItem?.categoryId)?.name})</span>}
                       </h3>
                       <Button size="sm" variant={cellMoving ? "default" : "outline"} onClick={() => setCellMoving(!cellMoving)}>
                         <MoveIcon /> {cellMoving ? "Tap a cell…" : "Move"}
@@ -342,12 +440,87 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                     <div className="space-y-1">
                       <span className="text-xs text-muted-foreground">Button color</span>
                       <ColorPicker
-                        value={(selItem ? selItem.color : selFolder!.color) ?? null}
+                        value={(selItem ? selItem.color : selFolder ? selFolder.color : selShortcut!.color) ?? null}
                         onChange={(color) =>
-                          run(() => (selItem ? updateItemAction({ itemId: selItem.id, patch: { color } }) : updateFolderAction({ folderId: selFolder!.id, patch: { color } })))
+                          run(() =>
+                            selItem
+                              ? updateItemAction({ itemId: selItem.id, patch: { color } })
+                              : selFolder
+                                ? updateFolderAction({ folderId: selFolder.id, patch: { color } })
+                                : updateShortcutAction({ shortcutId: selShortcut!.id, patch: { color } }),
+                          )
                         }
                       />
                     </div>
+                    {selItem && (
+                      <>
+                        <ShowControls
+                          hidden={selItem.posHidden ?? false}
+                          onHidden={(v) => run(() => updateItemAction({ itemId: selItem.id, patch: { posHidden: v } }))}
+                          name={selItem.posName}
+                          nameFallback={selItem.name}
+                          onName={(v) => run(() => updateItemAction({ itemId: selItem.id, patch: { posName: v } }))}
+                          slots={data.timeSlots}
+                          timeSlotIds={selItem.timeSlotIds ?? []}
+                          onSlots={(v) => run(() => updateItemAction({ itemId: selItem.id, patch: { timeSlotIds: v } }))}
+                        />
+                        <label className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="text-muted-foreground">Modifier pop-up</span>
+                          <select
+                            value={selItem.posPopup ?? "required"}
+                            onChange={(e) => run(() => updateItemAction({ itemId: selItem.id, patch: { posPopup: e.target.value as "always" | "required" | "never" } }))}
+                            className="h-8 rounded-md border bg-background px-2"
+                          >
+                            <option value="required">Opens only if it has required choices</option>
+                            <option value="always">Always opens when added</option>
+                            <option value="never">Never opens (use the Mod Bar)</option>
+                          </select>
+                        </label>
+                      </>
+                    )}
+                    {selFolder && (
+                      <ShowControls
+                        hidden={selFolder.posHidden ?? false}
+                        onHidden={(v) => run(() => updateFolderAction({ folderId: selFolder.id, patch: { posHidden: v } }))}
+                        slots={data.timeSlots}
+                        timeSlotIds={selFolder.timeSlotIds ?? []}
+                        onSlots={(v) => run(() => updateFolderAction({ folderId: selFolder.id, patch: { timeSlotIds: v } }))}
+                      />
+                    )}
+                    {selShortcut && (
+                      <>
+                        <ShowControls
+                          hidden={selShortcut.posHidden}
+                          onHidden={(v) => run(() => updateShortcutAction({ shortcutId: selShortcut.id, patch: { posHidden: v } }))}
+                          slots={data.timeSlots}
+                          timeSlotIds={selShortcut.timeSlotIds}
+                          onSlots={(v) => run(() => updateShortcutAction({ shortcutId: selShortcut.id, patch: { timeSlotIds: v } }))}
+                        />
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="text-muted-foreground">Folder</span>
+                          <select
+                            value={selShortcut.folderId ?? ""}
+                            onChange={(e) => (setCellKey(null), run(() => updateShortcutAction({ shortcutId: selShortcut.id, patch: { folderId: e.target.value || null } })))}
+                            className="h-8 rounded-md border bg-background px-2"
+                          >
+                            <option value="">Main grid ({cat.name})</option>
+                            {cat.folders.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name} ▸
+                              </option>
+                            ))}
+                          </select>
+                          {scItem && (
+                            <Link href={`/stores/${data.storeId}/menu?item=${scItem.id}`} className="text-xs text-primary hover:underline">
+                              Edit {scItem.name} →
+                            </Link>
+                          )}
+                          <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => (setCellKey(null), run(() => deleteShortcutAction({ shortcutId: selShortcut.id })))}>
+                            <Trash2Icon /> Remove shortcut
+                          </Button>
+                        </div>
+                      </>
+                    )}
                     {selItem && (
                       <label className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="text-muted-foreground">Folder</span>

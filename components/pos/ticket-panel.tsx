@@ -16,7 +16,12 @@ export function TicketPanel({
   onClear,
   onOrders,
   saving,
+  allTimes,
+  onAllTimes,
 }: {
+  /** null = no time slots set up (hide the switch) */
+  allTimes: boolean | null;
+  onAllTimes: () => void;
   storeId: string;
   ticket: Ticket;
   onLineTap: (lineId: string) => void;
@@ -36,6 +41,16 @@ export function TicketPanel({
       <div className="flex items-center justify-between border-b border-[var(--pos-border)] px-3 py-2">
         <span className="font-bold">Ticket</span>
         <div className="flex gap-1 text-xs">
+          {allTimes !== null && (
+            <button
+              type="button"
+              onClick={onAllTimes}
+              title="Show buttons outside their time slots"
+              className={cn("rounded px-2 py-1.5", allTimes ? "bg-amber-400 font-semibold text-black" : "text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]")}
+            >
+              {allTimes ? "All times: on" : "All times"}
+            </button>
+          )}
           <button type="button" onClick={onOrders} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
             Orders
           </button>

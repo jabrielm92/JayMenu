@@ -6,6 +6,7 @@ import { PlusIcon, SearchIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { EditorData } from "@/lib/menu/queries";
+import type { TimeSlot } from "@/lib/order/timeslots";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ function syncUrl(groupId: string | null) {
   window.history.replaceState(null, "", url);
 }
 
-export function GroupLibrary({ data }: { data: EditorData }) {
+export function GroupLibrary({ data }: { data: EditorData & { timeSlots?: TimeSlot[] } }) {
   const { templates, storeId } = data;
   // Selection comes from the URL (?group=…) so links always open the clicked modifier group.
   const selectedId = useSearchParams().get("group");
@@ -35,7 +36,7 @@ export function GroupLibrary({ data }: { data: EditorData }) {
   const select = (id: string | null) => syncUrl(id);
 
   return (
-    <MenuDataProvider categories={data.menu.categories} templates={data.templates}>
+    <MenuDataProvider categories={data.menu.categories} templates={data.templates} timeSlots={data.timeSlots}>
     <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[minmax(22rem,30rem)_1fr]">
       <section className={cn("flex min-h-0 flex-col border-r", selected && "hidden lg:flex")}>
         <div className="flex items-center gap-2 border-b p-3">
