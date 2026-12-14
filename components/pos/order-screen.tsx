@@ -115,20 +115,6 @@ export function OrderScreen({ data }: { data: PosData }) {
 
   return (
     <div className="flex h-dvh min-h-0 bg-[#0d0b10] text-white select-none">
-      <TicketPanel
-        storeId={data.storeId}
-        ticket={ticket}
-        saving={saving}
-        onLineTap={(id) => (ticket.selectedLineId === id ? setPopup({ kind: "line", lineId: id }) : setTicket(selectLine(ticket, id)))}
-        onModTap={(lineId, modId) => {
-          setTicket(selectLine(ticket, lineId));
-          setPopup({ kind: "mod", lineId, modId });
-        }}
-        onSave={save}
-        onClear={() => setTicket(emptyTicket())}
-        onOrders={() => setPopup({ kind: "orders" })}
-      />
-
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 px-3 pt-2 text-sm">
           <span className="font-bold">{category?.name}</span>
@@ -162,6 +148,20 @@ export function OrderScreen({ data }: { data: PosData }) {
           }}
         />
       </main>
+
+      <TicketPanel
+        storeId={data.storeId}
+        ticket={ticket}
+        saving={saving}
+        onLineTap={(id) => (ticket.selectedLineId === id ? setPopup({ kind: "line", lineId: id }) : setTicket(selectLine(ticket, id)))}
+        onModTap={(lineId, modId) => {
+          setTicket(selectLine(ticket, lineId));
+          setPopup({ kind: "mod", lineId, modId });
+        }}
+        onSave={save}
+        onClear={() => setTicket(emptyTicket())}
+        onOrders={() => setPopup({ kind: "orders" })}
+      />
 
       {popup?.kind === "groups" && (
         <GroupPopup

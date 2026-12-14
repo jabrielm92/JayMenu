@@ -32,7 +32,7 @@ export function TicketPanel({
   }, [ticket.lines.length]);
 
   return (
-    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col border-r border-white/10 bg-[#141118] xl:w-[340px]">
+    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col border-l border-white/10 bg-[#141118] xl:w-[340px]">
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
         <span className="font-bold">Ticket</span>
         <div className="flex gap-1 text-xs">
