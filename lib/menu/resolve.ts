@@ -20,6 +20,10 @@ export type TemplateInput = {
   minSelect: number;
   maxSelect: number | null;
   modifiers: TemplateModifierInput[];
+  // Order screen (optional so older callers/tests needn't pass them)
+  type?: string | null;
+  allowedPrefixes?: string[];
+  prefixPriceRules?: unknown;
 };
 
 export type LinkInput = {
@@ -65,7 +69,14 @@ export type ItemInput = {
   isAvailable: boolean;
   imageUrl: string | null;
   sortOrder: number;
+  // Order-screen layout (optional; null = auto-placed / default color)
+  gridRow?: number | null;
+  gridCol?: number | null;
+  color?: string | null;
+  folderId?: string | null;
 };
+
+export type FolderInput = { id: string; name: string; color: string | null; gridRow: number | null; gridCol: number | null; sortOrder: number };
 
 export type StoreInput = {
   id: string;
@@ -78,6 +89,11 @@ export type StoreInput = {
     sortOrder: number;
     isActive: boolean;
     items: Array<ItemInput & { groupLinks: LinkWithData[] }>;
+    color?: string | null;
+    barRow?: number | null;
+    barCol?: number | null;
+    modGroupId?: string | null;
+    folders?: FolderInput[];
   }>;
 };
 
@@ -121,6 +137,13 @@ export type ResolvedCategory = {
   sortOrder: number;
   isActive: boolean;
   items: ResolvedItem[];
+  // Order-screen layout
+  color: string | null;
+  barRow: number | null;
+  barCol: number | null;
+  /** Set on a "mods" category: the order screen grid shows this modifier group's modifiers. */
+  modGroupId: string | null;
+  folders: FolderInput[];
 };
 
 export type ResolvedMenu = {
@@ -293,6 +316,10 @@ export function resolveItem(
     isAvailable: item.isAvailable,
     imageUrl: item.imageUrl,
     sortOrder: item.sortOrder,
+    gridRow: item.gridRow ?? null,
+    gridCol: item.gridCol ?? null,
+    color: item.color ?? null,
+    folderId: item.folderId ?? null,
     groups,
   };
 }
@@ -319,6 +346,11 @@ export function resolveMenu(store: StoreInput): ResolvedMenu {
       sortOrder: c.sortOrder,
       isActive: c.isActive,
       items: [...c.items].sort(bySortThenName).map((i) => resolveItem(i, i.groupLinks, counts)),
+      color: c.color ?? null,
+      barRow: c.barRow ?? null,
+      barCol: c.barCol ?? null,
+      modGroupId: c.modGroupId ?? null,
+      folders: [...(c.folders ?? [])].sort(bySortThenName),
     })),
   };
 }
@@ -331,7 +363,7 @@ export function toCustomerMenu(menu: ResolvedMenu): ResolvedMenu {
   return {
     ...menu,
     categories: menu.categories
-      .filter((c) => c.isActive)
+      .filter((c) => c.isActive && !c.modGroupId) // "mods" categories are an order-screen tool, not a menu section
       .map((c) => ({
         ...c,
         items: c.items
@@ -357,6 +389,9 @@ export type TemplateSummary = {
   links: TemplateLink[];
   usedBy: number;
   customizedCount: number;
+  type: string | null;
+  allowedPrefixes: string[];
+  prefixPriceRules: unknown;
 };
 
 /** Describe every template with where it is used (derived from the resolved menu). */
@@ -382,6 +417,9 @@ export function summarizeTemplates(menu: ResolvedMenu, groups: TemplateInput[]):
         links,
         usedBy: links.length,
         customizedCount: links.filter((l) => l.isCustomized).length,
+        type: g.type ?? null,
+        allowedPrefixes: g.allowedPrefixes ?? [],
+        prefixPriceRules: g.prefixPriceRules ?? null,
       };
     });
 }

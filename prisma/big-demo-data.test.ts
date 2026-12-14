@@ -59,3 +59,44 @@ describe("Big Demo Diner seed", () => {
         for (const m of g.modifiers.filter((x) => x.name === "Real Maple Syrup")) expect(m.inStock).toBe(false);
   });
 });
+
+describe("order-screen setup", () => {
+  it("seeds the category bar, folders, pins, prefixes, Pizza and Sandwich Mods", async () => {
+    await seedBigDemo(db, { quiet: true });
+    const cats = await db.category.findMany({ where: { storeId: BIG_DEMO_STORE_ID }, include: { folders: { include: { items: true } } } });
+    const slots = cats.filter((c) => c.barRow !== null).map((c) => `${c.barRow},${c.barCol}`);
+    expect(new Set(slots).size).toBe(slots.length);
+    expect(cats.find((c) => c.name === "Pizza")).toMatchObject({ barRow: 1, barCol: 1, color: "#c94a77" });
+    const mods = cats.find((c) => c.name === "Sandwich Mods")!;
+    expect(mods.modGroupId).not.toBeNull();
+    const cheesesteaks = cats.find((c) => c.name === "Hoagies & Cheesesteaks")!.folders[0];
+    expect(cheesesteaks.items.map((i) => i.name).sort()).toEqual(["Cheesesteak", "Chicken Cheesesteak", "Pizza Steak"]);
+    const toppings = await db.modifierGroup.findFirstOrThrow({ where: { storeId: BIG_DEMO_STORE_ID, name: "Pizza Toppings" } });
+    expect(toppings.allowedPrefixes).toContain("1/2");
+    expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } })).toBeGreaterThan(20);
+    const m = (await loadResolvedMenu(db, BIG_DEMO_STORE_ID))!;
+    const { toPublicMenu } = await import("@/lib/menu/resolve");
+    expect(toPublicMenu(m).categories.map((c) => c.name)).not.toContain("Sandwich Mods");
+  });
+
+  it("start-up upgrade fills gaps on an older database without overwriting edits", async () => {
+    await seedBigDemo(db, { quiet: true });
+    const { upgradeBigDemoPos } = await import("./big-demo-data");
+    // Simulate a database from before the order screen, plus one edit by the owner.
+    const pizza = await db.category.findFirstOrThrow({ where: { storeId: BIG_DEMO_STORE_ID, name: "Pizza" } });
+    await db.category.delete({ where: { id: pizza.id } });
+    await db.modifierGroup.deleteMany({ where: { storeId: BIG_DEMO_STORE_ID, name: { in: ["Pizza Toppings", "Pizza Prep"] } } });
+    await db.modBarPin.deleteMany({ where: { storeId: BIG_DEMO_STORE_ID } });
+    await db.category.updateMany({ where: { storeId: BIG_DEMO_STORE_ID }, data: { color: null, barRow: null, barCol: null } });
+    await db.category.updateMany({ where: { storeId: BIG_DEMO_STORE_ID, name: "Salads" }, data: { color: "#123456" } });
+
+    await upgradeBigDemoPos(db);
+    await upgradeBigDemoPos(db); // idempotent
+    const cats = await db.category.findMany({ where: { storeId: BIG_DEMO_STORE_ID } });
+    expect(cats.filter((c) => c.name === "Pizza")).toHaveLength(1);
+    expect(cats.find((c) => c.name === "Salads")!.color).toBe("#123456");
+    expect(cats.find((c) => c.name === "Burgers")).toMatchObject({ barRow: 1, barCol: 4 });
+    expect(await db.item.count({ where: { category: { storeId: BIG_DEMO_STORE_ID, name: "Pizza" } } })).toBe(5);
+    expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } })).toBeGreaterThan(20);
+  });
+});

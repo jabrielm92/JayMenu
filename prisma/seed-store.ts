@@ -5,7 +5,16 @@ import type { PrismaClient } from "../lib/generated/prisma/client";
 /** [name, priceCents] or [name, priceCents, { inStock: false }] */
 export type OptionSpec = [string, number] | [string, number, { inStock?: boolean }];
 
-export type GroupSpec = { name: string; min: number; max: number | null; options: OptionSpec[] };
+export type GroupSpec = {
+  name: string;
+  min: number;
+  max: number | null;
+  options: OptionSpec[];
+  // Order screen
+  type?: string;
+  prefixes?: string[];
+  prefixRules?: Record<string, string>;
+};
 
 export type ItemSpec = {
   name: string;
@@ -14,9 +23,30 @@ export type ItemSpec = {
   /** Group names, in display order. */
   groups: string[];
   available?: boolean;
+  // Order-screen grid position / button color (optional; otherwise auto-placed / category default)
+  row?: number;
+  col?: number;
+  color?: string;
 };
 
-export type CategorySpec = { name: string; description?: string; items: ItemSpec[] };
+export type FolderSpec = { name: string; items: string[]; color?: string; row?: number; col?: number };
+
+export type CategorySpec = {
+  name: string;
+  description?: string;
+  items: ItemSpec[];
+  // Order screen
+  color?: string;
+  /** [row, col] in the 3×6 category bar */
+  bar?: [number, number];
+  /** Default button color for this category's items */
+  itemColor?: string;
+  folders?: FolderSpec[];
+  /** "Mods" category: the grid shows this modifier group's modifiers as buttons */
+  modGroup?: string;
+};
+
+export type PinSpec = { category: string | null; groups: string[] };
 
 /** Per-item customizations, applied on the item ↔ group link (never on the shared group). */
 export type OverrideSpec =
@@ -31,6 +61,7 @@ export type StoreSpec = {
   groups: GroupSpec[];
   categories: CategorySpec[];
   overrides: OverrideSpec[];
+  pins?: PinSpec[];
 };
 
 export async function seedStore(prisma: PrismaClient, spec: StoreSpec) {
@@ -119,5 +150,107 @@ export async function seedStore(prisma: PrismaClient, spec: StoreSpec) {
       });
     }
   }
+  await applyPosSetup(prisma, spec);
   return store;
+}
+
+/**
+ * Fill in the order-screen setup from a spec, without overwriting anything already set:
+ * adds missing modifier groups and categories (with their items), and sets colors, positions,
+ * folders, group types/prefixes and Mod Bar pins only where they are still empty.
+ * Safe to run on every start (used for databases seeded before the order screen existed).
+ */
+export async function applyPosSetup(prisma: PrismaClient, spec: StoreSpec) {
+  const storeId = spec.id;
+  if (!(await prisma.store.findUnique({ where: { id: storeId } }))) return;
+
+  // Modifier groups: create missing ones; set type/prefixes where never set.
+  const groupIds = new Map<string, string>();
+  for (const g of spec.groups) {
+    let row = await prisma.modifierGroup.findFirst({ where: { storeId, name: g.name } });
+    if (!row) {
+      row = await prisma.modifierGroup.create({
+        data: {
+          storeId,
+          name: g.name,
+          minSelect: g.min,
+          maxSelect: g.max,
+          modifiers: { create: g.options.map(([name, priceCents, o], i) => ({ name, priceCents, sortOrder: i, inStock: o?.inStock ?? true })) },
+        },
+      });
+    }
+    if (row.type === null && row.allowedPrefixes.length === 0 && (g.type || g.prefixes?.length)) {
+      await prisma.modifierGroup.update({
+        where: { id: row.id },
+        data: { type: g.type ?? null, allowedPrefixes: g.prefixes ?? [], ...(g.prefixRules ? { prefixPriceRules: g.prefixRules } : {}) },
+      });
+    }
+    groupIds.set(g.name, row.id);
+  }
+
+  // Categories: create missing ones (with items and links); fill empty layout fields.
+  const existing = await prisma.category.findMany({ where: { storeId }, include: { items: true, folders: true } });
+  let nextSort = existing.length ? Math.max(...existing.map((c) => c.sortOrder)) + 1 : 0;
+  for (const c of spec.categories) {
+    let cat = existing.find((x) => x.name === c.name);
+    if (!cat) {
+      const created = await prisma.category.create({
+        data: { storeId, name: c.name, description: c.description, sortOrder: nextSort++ },
+      });
+      for (const [ii, i] of c.items.entries()) {
+        await prisma.item.create({
+          data: {
+            categoryId: created.id,
+            name: i.name,
+            description: i.description,
+            priceCents: i.price,
+            isAvailable: i.available ?? true,
+            sortOrder: ii,
+            groupLinks: { create: i.groups.map((g, gi) => ({ groupId: groupIds.get(g)!, sortOrder: gi })) },
+          },
+        });
+      }
+      cat = { ...created, items: await prisma.item.findMany({ where: { categoryId: created.id } }), folders: [] };
+    }
+    const patch: Record<string, unknown> = {};
+    if (cat.color === null && c.color) patch.color = c.color;
+    if (cat.barRow === null && cat.barCol === null && c.bar) [patch.barRow, patch.barCol] = c.bar;
+    if (cat.modGroupId === null && c.modGroup) patch.modGroupId = groupIds.get(c.modGroup);
+    if (Object.keys(patch).length) await prisma.category.update({ where: { id: cat.id }, data: patch });
+
+    // Item buttons: color / position only where unset.
+    for (const spec of c.items) {
+      const it = cat.items.find((x) => x.name === spec.name);
+      if (!it) continue;
+      const ip: Record<string, unknown> = {};
+      const color = spec.color ?? c.itemColor;
+      if (it.color === null && color) ip.color = color;
+      if (it.gridRow === null && it.gridCol === null && spec.row && spec.col) [ip.gridRow, ip.gridCol] = [spec.row, spec.col];
+      if (Object.keys(ip).length) await prisma.item.update({ where: { id: it.id }, data: ip });
+    }
+
+    // Folders: only if the category has none yet.
+    if (cat.folders.length === 0 && c.folders?.length) {
+      for (const [fi, f] of c.folders.entries()) {
+        const folder = await prisma.gridFolder.create({
+          data: { categoryId: cat.id, name: f.name, color: f.color ?? null, gridRow: f.row ?? null, gridCol: f.col ?? null, sortOrder: fi },
+        });
+        const ids = cat.items.filter((x) => f.items.includes(x.name) && x.folderId === null).map((x) => x.id);
+        if (ids.length) await prisma.item.updateMany({ where: { id: { in: ids } }, data: { folderId: folder.id } });
+      }
+    }
+  }
+
+  // Mod Bar pins: only if the store has none yet.
+  if (spec.pins?.length && (await prisma.modBarPin.count({ where: { storeId } })) === 0) {
+    const cats = await prisma.category.findMany({ where: { storeId } });
+    for (const pin of spec.pins) {
+      const categoryId = pin.category === null ? null : (cats.find((c) => c.name === pin.category)?.id ?? undefined);
+      if (categoryId === undefined) continue;
+      for (const [i, g] of pin.groups.entries()) {
+        const groupId = groupIds.get(g);
+        if (groupId) await prisma.modBarPin.create({ data: { storeId, categoryId, groupId, sortOrder: i } });
+      }
+    }
+  }
 }

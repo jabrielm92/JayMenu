@@ -1,13 +1,13 @@
 // "Big Demo Diner": a large, Foodhub-style menu for stress-testing shared group modifiers.
 // Generic diner data — not any real restaurant's menu. Prices are integer cents.
 import type { PrismaClient } from "../lib/generated/prisma/client";
-import { seedStore, type StoreSpec } from "./seed-store";
+import { applyPosSetup, seedStore, type CategorySpec, type GroupSpec, type StoreSpec } from "./seed-store";
 
 export const BIG_DEMO_STORE_ID = "big-demo-diner";
 
 const PLATTER = "Make it a Platter";
 
-export const BIG_DEMO: StoreSpec = {
+const BASE: StoreSpec = {
   id: BIG_DEMO_STORE_ID,
   name: "Big Demo Diner",
   taxRatePct: "8.00",
@@ -205,6 +205,122 @@ export const BIG_DEMO: StoreSpec = {
     { kind: "modifier", item: "Kids Pancakes", group: "Syrup", modifier: "Real Maple Syrup", hidden: true },
   ],
 };
+
+// ---------- Order screen (POS) setup, modeled on an old in-store POS layout ----------
+
+/** Modifier-group type tags (Modifier Library grouping) and allowed prefixes. */
+const GROUP_POS: Record<string, Pick<GroupSpec, "type" | "prefixes" | "prefixRules">> = {
+  "Choice of Meat": { type: "breakfast", prefixes: ["Extra", "Side"] },
+  "Eggs Style": { type: "breakfast" },
+  "Choice of Toast": { type: "breakfast", prefixes: ["Side"] },
+  "Breakfast Side": { type: "breakfast", prefixes: ["Extra", "Side"] },
+  "Add Cheese": { type: "sandwich", prefixes: ["Lite", "Extra", "Side", "1/2"] },
+  "Extra Toppings": { type: "breakfast", prefixes: ["No", "Lite", "Extra", "Side"] },
+  "Choice of Roll": { type: "sandwich" },
+  "Sandwich Toppings": { type: "sandwich", prefixes: ["No", "Lite", "Extra", "Side"] },
+  "Cheesesteak Extras": { type: "sandwich", prefixes: ["No", "Lite", "Extra", "Side"] },
+  "Cheesesteak Cheese": { type: "sandwich", prefixes: ["Lite", "Extra"] },
+  "Burger Temperature": { type: "burger" },
+  "Lunch Side": { type: "sides", prefixes: ["Extra", "Side"] },
+  "Make it a Platter": { type: "sides" },
+  "Pancake Add-ins": { type: "breakfast", prefixes: ["Lite", "Extra", "Side"] },
+  Syrup: { type: "breakfast", prefixes: ["Lite", "Extra", "Side"] },
+  "Salad Dressing": { type: "salad", prefixes: ["Lite", "Extra", "Side"] },
+  "Add Protein": { type: "salad", prefixes: ["Extra"] },
+  "Wing Sauce": { type: "sauce", prefixes: ["Lite", "Extra", "Side"] },
+  "Dipping Sauce": { type: "sauce", prefixes: ["Extra", "Side"] },
+  "Drink Size": { type: "beverage" },
+  "Milk Choice": { type: "beverage", prefixes: ["Lite", "Extra", "Side"] },
+  "Coffee Extras": { type: "beverage", prefixes: ["Extra"] },
+  "Soda Flavor": { type: "beverage" },
+  "Juice Flavor": { type: "beverage" },
+  "Shake Flavor": { type: "beverage" },
+  "Kids Drink": { type: "kids" },
+};
+
+const PIZZA_GROUPS: GroupSpec[] = [
+  {
+    name: "Pizza Toppings",
+    min: 0,
+    max: null,
+    type: "pizza",
+    prefixes: ["No", "Lite", "Extra", "1/2", "1/4"],
+    options: [["Pepperoni", 200], ["Sausage", 200], ["Bacon", 200], ["Mushrooms", 150], ["Onions", 150], ["Green Peppers", 150], ["Black Olives", 150], ["Fresh Garlic", 100], ["Extra Cheese", 200], ["Anchovies", 200]],
+  },
+  {
+    name: "Pizza Prep",
+    min: 0,
+    max: null,
+    type: "pizza",
+    options: [["Well Done", 0], ["Light Sauce", 0], ["Extra Sauce", 0], ["Cut in Squares", 0], ["Uncut", 0], ["No Cheese", 0]],
+  },
+];
+
+const PIZZA: CategorySpec = {
+  name: "Pizza",
+  color: "#c94a77",
+  bar: [1, 1],
+  itemColor: "#e8a3bd",
+  items: [
+    { name: "Small Plain Pizza", price: 1199, groups: ["Pizza Toppings", "Pizza Prep"], row: 1, col: 1 },
+    { name: "Large Plain Pizza", price: 1599, groups: ["Pizza Toppings", "Pizza Prep"], row: 1, col: 2 },
+    { name: "Small Pepperoni Pizza", price: 1399, groups: ["Pizza Toppings", "Pizza Prep"], row: 2, col: 1 },
+    { name: "Large Pepperoni Pizza", price: 1849, groups: ["Pizza Toppings", "Pizza Prep"], row: 2, col: 2 },
+    { name: "Large White Pizza", price: 1699, groups: ["Pizza Toppings", "Pizza Prep"], row: 2, col: 4 },
+  ],
+};
+
+/** Like the old POS "Sand Mods" key: its grid is the Sandwich Toppings modifiers, applied to the selected line. */
+const SANDWICH_MODS: CategorySpec = { name: "Sandwich Mods", color: "#dcd0f3", bar: [1, 5], modGroup: "Sandwich Toppings", items: [] };
+
+/** Category bar slot [row, col], color, item button color and folders. */
+const CATEGORY_POS: Record<string, Pick<CategorySpec, "color" | "bar" | "itemColor" | "folders">> = {
+  "Breakfast Platters": { color: "#5b78e3", bar: [1, 2] },
+  "Hoagies & Cheesesteaks": {
+    color: "#93d6cf",
+    bar: [1, 3],
+    itemColor: "#b9e6e0",
+    folders: [{ name: "Cheesesteaks", items: ["Cheesesteak", "Chicken Cheesesteak", "Pizza Steak"], color: "#93d6cf", row: 1, col: 1 }],
+  },
+  Burgers: { color: "#c94a77", bar: [1, 4], itemColor: "#e8a3bd" },
+  Beverages: { color: "#dcd0f3", bar: [1, 6], folders: [{ name: "Coffee", items: ["Coffee", "Iced Coffee"], color: "#f2c14e", row: 1, col: 1 }] },
+  Omelettes: { color: "#5b78e3", bar: [2, 1] },
+  "Pancakes, Waffles & French Toast": { color: "#5b78e3", bar: [2, 2] },
+  "Breakfast Sandwiches": { color: "#93d6cf", bar: [2, 3] },
+  "Clubs & Wraps": { color: "#93d6cf", bar: [2, 4] },
+  Salads: { color: "#dcd0f3", bar: [2, 5] },
+  "Kids Menu": { color: "#a40fe0", bar: [2, 6] },
+  "Wings & Baskets": { color: "#c94a77", bar: [3, 1] },
+  Sides: { color: "#dcd0f3", bar: [3, 2] },
+};
+
+const PINS = [
+  { category: "Pizza", groups: ["Pizza Toppings", "Pizza Prep"] },
+  { category: "Breakfast Platters", groups: ["Eggs Style", "Choice of Meat", "Choice of Toast"] },
+  { category: "Omelettes", groups: ["Extra Toppings", "Add Cheese"] },
+  { category: "Pancakes, Waffles & French Toast", groups: ["Pancake Add-ins", "Syrup"] },
+  { category: "Breakfast Sandwiches", groups: ["Add Cheese", "Extra Toppings", "Choice of Meat"] },
+  { category: "Hoagies & Cheesesteaks", groups: ["Sandwich Toppings", "Add Cheese", "Cheesesteak Extras"] },
+  { category: "Burgers", groups: ["Sandwich Toppings", "Add Cheese", "Burger Temperature"] },
+  { category: "Clubs & Wraps", groups: ["Sandwich Toppings", "Add Cheese", "Dipping Sauce"] },
+  { category: "Salads", groups: ["Salad Dressing", "Add Protein"] },
+  { category: "Wings & Baskets", groups: ["Wing Sauce", "Dipping Sauce"] },
+  { category: "Sides", groups: ["Dipping Sauce"] },
+  { category: "Beverages", groups: ["Drink Size", "Milk Choice", "Coffee Extras"] },
+  { category: "Kids Menu", groups: ["Kids Drink"] },
+];
+
+export const BIG_DEMO: StoreSpec = {
+  ...BASE,
+  groups: [...BASE.groups.map((g) => ({ ...g, ...GROUP_POS[g.name] })), ...PIZZA_GROUPS],
+  categories: [...BASE.categories.map((c) => ({ ...c, ...CATEGORY_POS[c.name] })), PIZZA, SANDWICH_MODS],
+  pins: PINS,
+};
+
+/** Adds the order-screen setup to an existing Big Demo Diner without touching edits (runs on every start). */
+export async function upgradeBigDemoPos(prisma: PrismaClient) {
+  await applyPosSetup(prisma, BIG_DEMO);
+}
 
 /** Idempotent: wipes Big Demo Diner, then recreates it. */
 export async function seedBigDemo(prisma: PrismaClient, opts: { quiet?: boolean } = {}) {
