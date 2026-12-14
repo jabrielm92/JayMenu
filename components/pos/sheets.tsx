@@ -1,0 +1,84 @@
+"use client";
+
+/** Small sheets: line / modifier actions, and recent orders. */
+import { useEffect, useState } from "react";
+import { recentOrdersAction } from "@/app/order/[storeId]/actions";
+import { formatCents } from "@/lib/money";
+import { Overlay } from "./group-popup";
+
+const sheetBtn = "min-h-[48px] w-full rounded-md px-4 text-left text-base font-semibold hover:bg-white/10";
+
+export function ActionSheet({ title, actions, onClose }: { title: string; actions: { label: string; danger?: boolean; onClick: () => void }[]; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={onClose}>
+      <div role="dialog" className="w-full max-w-sm rounded-xl border border-white/10 bg-[#1b1720] p-2 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <p className="px-4 pt-2 pb-1 text-sm text-white/60">{title}</p>
+        {actions.map((a) => (
+          <button key={a.label} type="button" className={`${sheetBtn} ${a.danger ? "text-red-300" : ""}`} onClick={a.onClick}>
+            {a.label}
+          </button>
+        ))}
+        <button type="button" className={`${sheetBtn} text-white/60`} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type SavedOrder = {
+  id: string;
+  number: number;
+  totalCents: number;
+  createdAt: string;
+  lines: { id: string; name: string; qty: number; unitPriceCents: number; modifiers: { id: string; kind: string; name: string; prefix: string | null; priceCents: number; source: string; parentDividerId: string | null }[] }[];
+};
+
+export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: () => void }) {
+  const [orders, setOrders] = useState<SavedOrder[] | null>(null);
+  useEffect(() => {
+    recentOrdersAction({ storeId }).then(setOrders);
+  }, [storeId]);
+  return (
+    <Overlay onBackdrop={onClose}>
+      <div className="border-b border-white/10 p-4">
+        <h2 className="text-lg font-bold">Recent orders</h2>
+        <p className="text-xs text-white/60">Modifiers applied from another group are tagged “library”.</p>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        {orders === null && <p className="text-sm text-white/60">Loading…</p>}
+        {orders?.length === 0 && <p className="text-sm text-white/60">No saved orders yet.</p>}
+        {orders?.map((o) => (
+          <div key={o.id} className="rounded-lg border border-white/10 p-3 font-mono text-sm">
+            <div className="mb-1 flex justify-between font-sans font-bold">
+              <span>Order #{o.number}</span>
+              <span>{formatCents(o.totalCents)}</span>
+            </div>
+            {o.lines.map((l) => (
+              <div key={l.id}>
+                <div className="flex justify-between">
+                  <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
+                  <span>{formatCents(l.unitPriceCents)}</span>
+                </div>
+                {l.modifiers.map((m) => (
+                  <div key={m.id} className={`flex justify-between ${m.parentDividerId ? "pl-8" : "pl-4"} text-white/80`}>
+                    <span>
+                      {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.prefix} ${m.name}`}
+                      {m.source === "library" && <span className="ml-2 rounded bg-sky-800 px-1 font-sans text-[10px]">library</span>}
+                    </span>
+                    {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-end border-t border-white/10 p-3">
+        <button type="button" onClick={onClose} className="min-h-[44px] rounded-md border border-white/25 px-5 text-sm font-semibold hover:bg-white/5">
+          Close
+        </button>
+      </div>
+    </Overlay>
+  );
+}

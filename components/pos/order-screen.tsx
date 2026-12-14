@@ -1,0 +1,241 @@
+"use client";
+
+/**
+ * Order screen (POS view). Left: ticket. Right: item grid, the always-visible Mod Bar
+ * (prefixes, pinned modifier groups, All Mods) and the always-visible category bar.
+ * Modifiers always apply to the selected ticket line; any modifier group can be applied from any category.
+ */
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { saveOrderAction } from "@/app/order/[storeId]/actions";
+import { BAR_COLS, place } from "@/lib/menu/layout";
+import type { ResolvedItem } from "@/lib/menu/resolve";
+import type { PosData } from "@/lib/order/pos-data";
+import type { Prefix } from "@/lib/order/prefixes";
+import { addLine, emptyTicket, modLabel, removeLine, removeMod, replaceLine, requiredRemaining, selectLine, toggleMod, type Ticket, type TicketLine } from "@/lib/order/ticket";
+import { GroupPopup } from "./group-popup";
+import { CategoryBar, ItemGrid, ModBar } from "./grids";
+import { ModLibrary } from "./mod-library";
+import { buildLookups, choiceOf, groupView, itemGroups, type GroupView, type PosOption } from "./pos-model";
+import { ActionSheet, RecentOrders } from "./sheets";
+import { TicketPanel } from "./ticket-panel";
+
+const newId = () => crypto.randomUUID();
+
+type Popup =
+  | { kind: "groups"; title: string; line: TicketLine; groups: GroupView[]; required: boolean }
+  | { kind: "library" }
+  | { kind: "line"; lineId: string }
+  | { kind: "mod"; lineId: string; modId: string }
+  | { kind: "orders" };
+
+export function OrderScreen({ data }: { data: PosData }) {
+  const lk = useMemo(() => buildLookups(data), [data]);
+  const categories = useMemo(() => data.menu.categories.filter((c) => c.isActive || c.modGroupId), [data]);
+  const firstCategory = useMemo(() => {
+    const placed = place(categories.map((c) => ({ ...c, row: c.barRow, col: c.barCol })), BAR_COLS);
+    return [...placed].sort((a, b) => a.row - b.row || a.col - b.col)[0]?.id ?? null;
+  }, [categories]);
+
+  const [ticket, setTicket] = useState<Ticket>(emptyTicket);
+  const [categoryId, setCategoryId] = useState<string | null>(firstCategory);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [prefix, setPrefix] = useState<Prefix | null>(null);
+  const [popup, setPopup] = useState<Popup | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const category = categories.find((c) => c.id === categoryId) ?? categories[0];
+  const selected = ticket.lines.find((l) => l.id === ticket.selectedLineId) ?? null;
+
+  // Mod Bar: this category's pins first, then the global ones.
+  const pinned = useMemo(() => {
+    const ids = [...data.pins.filter((p) => p.categoryId === category?.id), ...data.pins.filter((p) => p.categoryId === null)].map((p) => p.groupId);
+    return [...new Set(ids)].map((id) => lk.templates.get(id)).filter((t) => !!t);
+  }, [data.pins, category?.id, lk]);
+
+  const modsView = category?.modGroupId ? groupView(lk, selected?.itemId ?? null, category.modGroupId) : null;
+
+  /** Apply a tap to a line, honoring the armed prefix. Returns the new line, or null if refused. */
+  const tapOn = (line: TicketLine, g: GroupView, o: PosOption): TicketLine | null => {
+    if (prefix && !g.allowedPrefixes.includes(prefix)) {
+      toast.error(`“${prefix}” isn't available for ${g.name}`);
+      return null;
+    }
+    const r = toggleMod(line, choiceOf(g, o), prefix, g.max, newId);
+    if (!r.ok) {
+      toast.error(`${g.name}: ${r.reason}`);
+      return null;
+    }
+    setPrefix(null); // a prefix is used once
+    return r.line;
+  };
+
+  const needLine = () => {
+    if (!selected) toast.error("Add or select an item on the ticket first");
+    return selected;
+  };
+
+  // ----- actions -----
+
+  const addItem = (item: ResolvedItem) => {
+    const t = addLine(ticket, { id: item.id, name: item.name, priceCents: item.priceCents }, newId);
+    setTicket(t);
+    const groups = itemGroups(lk, item.id);
+    if (groups.some((g) => g.min > 0)) {
+      setPopup({ kind: "groups", title: item.name, line: t.lines.at(-1)!, groups, required: true });
+    }
+  };
+
+  const openGroup = (groupId: string) => {
+    const line = needLine();
+    if (!line) return;
+    const g = groupView(lk, line.itemId, groupId);
+    if (g) setPopup({ kind: "groups", title: `${g.name} → ${line.name}`, line, groups: [g], required: false });
+  };
+
+  const editMods = (lineId: string) => {
+    const line = ticket.lines.find((l) => l.id === lineId);
+    if (!line) return;
+    const own = itemGroups(lk, line.itemId);
+    // Also show any library groups already on the line so they can be changed too.
+    const libIds = [...new Set(line.mods.filter((m) => m.source === "library" && m.groupId).map((m) => m.groupId!))];
+    const lib = libIds.map((id) => groupView(lk, line.itemId, id)).filter((g): g is GroupView => !!g);
+    if (!own.length && !lib.length) return toast.message(`${line.name} has no modifier groups — use the Mod Bar or All Mods`);
+    setPopup({ kind: "groups", title: line.name, line, groups: [...own, ...lib], required: false });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    const r = await saveOrderAction({ storeId: data.storeId, lines: ticket.lines });
+    setSaving(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success(`Order #${r.number} saved`);
+    setTicket(emptyTicket());
+  };
+
+  return (
+    <div className="flex h-dvh min-h-0 bg-[#0d0b10] text-white select-none">
+      <TicketPanel
+        storeId={data.storeId}
+        ticket={ticket}
+        saving={saving}
+        onLineTap={(id) => (ticket.selectedLineId === id ? setPopup({ kind: "line", lineId: id }) : setTicket(selectLine(ticket, id)))}
+        onModTap={(lineId, modId) => {
+          setTicket(selectLine(ticket, lineId));
+          setPopup({ kind: "mod", lineId, modId });
+        }}
+        onSave={save}
+        onClear={() => setTicket(emptyTicket())}
+        onOrders={() => setPopup({ kind: "orders" })}
+      />
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-3 px-3 pt-2 text-sm">
+          <span className="font-bold">{category?.name}</span>
+          <span className="truncate text-white/50">{selected ? `Selected: ${selected.name}` : "No line selected"}</span>
+        </header>
+        {category ? (
+          <ItemGrid
+            category={category}
+            folderId={folderId}
+            onItem={addItem}
+            onFolder={setFolderId}
+            onBack={() => setFolderId(null)}
+            modsView={modsView}
+            onModOption={(g, o) => {
+              const line = needLine();
+              if (!line) return;
+              const next = tapOn(line, g, o);
+              if (next) setTicket(replaceLine(ticket, next));
+            }}
+          />
+        ) : (
+          <div className="flex-1" />
+        )}
+        <ModBar prefix={prefix} onPrefix={setPrefix} pinned={pinned} onGroup={openGroup} onAllMods={() => (needLine() ? setPopup({ kind: "library" }) : null)} />
+        <CategoryBar
+          categories={categories}
+          activeId={category?.id ?? null}
+          onSelect={(id) => {
+            setCategoryId(id);
+            setFolderId(null);
+          }}
+        />
+      </main>
+
+      {popup?.kind === "groups" && (
+        <GroupPopup
+          title={popup.title}
+          line={popup.line}
+          groups={popup.groups}
+          required={popup.required}
+          prefix={prefix}
+          onPrefix={setPrefix}
+          onTap={(g, o) => {
+            const next = tapOn(popup.line, g, o);
+            if (next) setPopup({ ...popup, line: next });
+          }}
+          onDone={() => {
+            if (popup.required && requiredRemaining(popup.line, popup.groups) > 0) return;
+            setTicket((t) => replaceLine(t, popup.line));
+            setPopup(null);
+            setPrefix(null);
+          }}
+          onExit={() => {
+            setPopup(null);
+            setPrefix(null);
+          }}
+          onRemoveItem={() => {
+            setTicket((t) => removeLine(t, popup.line.id));
+            setPopup(null);
+            setPrefix(null);
+          }}
+        />
+      )}
+      {popup?.kind === "library" && (
+        <ModLibrary
+          templates={data.templates}
+          onClose={() => setPopup(null)}
+          onPick={(groupId) => {
+            setPopup(null);
+            openGroup(groupId);
+          }}
+        />
+      )}
+      {popup?.kind === "line" &&
+        (() => {
+          const line = ticket.lines.find((l) => l.id === popup.lineId);
+          if (!line) return null;
+          return (
+            <ActionSheet
+              title={line.name}
+              onClose={() => setPopup(null)}
+              actions={[
+                { label: "Edit mods", onClick: () => editMods(line.id) },
+                { label: "Add one more", onClick: () => (setTicket(replaceLine(ticket, { ...line, qty: Math.min(99, line.qty + 1) })), setPopup(null)) },
+                ...(line.qty > 1 ? [{ label: "One less", onClick: () => (setTicket(replaceLine(ticket, { ...line, qty: line.qty - 1 })), setPopup(null)) }] : []),
+                { label: "Remove item", danger: true, onClick: () => (setTicket(removeLine(ticket, line.id)), setPopup(null)) },
+              ]}
+            />
+          );
+        })()}
+      {popup?.kind === "mod" &&
+        (() => {
+          const line = ticket.lines.find((l) => l.id === popup.lineId);
+          const mod = line?.mods.find((m) => m.id === popup.modId);
+          if (!line || !mod) return null;
+          return (
+            <ActionSheet
+              title={`${modLabel(mod)} — ${line.name}`}
+              onClose={() => setPopup(null)}
+              actions={[
+                { label: mod.kind === "divider" ? `Remove ${mod.name} and its toppings` : `Remove ${modLabel(mod)}`, danger: true, onClick: () => (setTicket(replaceLine(ticket, removeMod(line, mod.id))), setPopup(null)) },
+                { label: "Edit mods", onClick: () => editMods(line.id) },
+              ]}
+            />
+          );
+        })()}
+      {popup?.kind === "orders" && <RecentOrders storeId={data.storeId} onClose={() => setPopup(null)} />}
+    </div>
+  );
+}

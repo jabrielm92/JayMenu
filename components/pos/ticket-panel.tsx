@@ -1,0 +1,96 @@
+"use client";
+
+/** Left: the ticket. Item lines with their modifier rows indented underneath; tap to select / act. */
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { formatCents } from "@/lib/money";
+import { lineTotal, modLabel, ticketTotal, type Ticket } from "@/lib/order/ticket";
+import { cn } from "@/lib/utils";
+
+export function TicketPanel({
+  storeId,
+  ticket,
+  onLineTap,
+  onModTap,
+  onSave,
+  onClear,
+  onOrders,
+  saving,
+}: {
+  storeId: string;
+  ticket: Ticket;
+  onLineTap: (lineId: string) => void;
+  onModTap: (lineId: string, modId: string) => void;
+  onSave: () => void;
+  onClear: () => void;
+  onOrders: () => void;
+  saving: boolean;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "nearest" }); // braces: newer browsers return a Promise here, not a cleanup
+  }, [ticket.lines.length]);
+
+  return (
+    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col border-r border-white/10 bg-[#141118] xl:w-[340px]">
+      <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
+        <span className="font-bold">Ticket</span>
+        <div className="flex gap-1 text-xs">
+          <button type="button" onClick={onOrders} className="rounded px-2 py-1.5 text-white/70 hover:bg-white/10">
+            Orders
+          </button>
+          <Link href={`/stores/${storeId}/menu`} className="rounded px-2 py-1.5 text-white/70 hover:bg-white/10">
+            Editor
+          </Link>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto py-1 font-mono text-[13px]">
+        {ticket.lines.length === 0 && <p className="px-3 py-6 font-sans text-sm text-white/50">Tap an item to start an order. Modifiers apply to the selected line.</p>}
+        {ticket.lines.map((l) => {
+          const sel = l.id === ticket.selectedLineId;
+          return (
+            <div key={l.id} className={cn("border-l-4", sel ? "border-yellow-300 bg-yellow-300/10" : "border-transparent")}>
+              <button type="button" onClick={() => onLineTap(l.id)} className="flex w-full items-baseline justify-between px-2 py-1.5 text-left font-bold">
+                <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
+                <span>{formatCents(lineTotal(l))}</span>
+              </button>
+              {l.mods.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onModTap(l.id, m.id)}
+                  className={cn(
+                    "flex w-full items-baseline justify-between py-0.5 pr-2 text-left text-white/85 hover:bg-white/5",
+                    m.parentDividerId ? "pl-9" : "pl-5",
+                    m.kind === "divider" && "font-bold text-yellow-200",
+                  )}
+                >
+                  <span>
+                    {m.kind === "divider" ? `${modLabel(m)} with` : modLabel(m)}
+                    {m.source === "library" && <span className="ml-1.5 rounded bg-sky-800 px-1 font-sans text-[10px] text-white">lib</span>}
+                  </span>
+                  {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+        <div ref={end} />
+      </div>
+      <div className="space-y-2 border-t border-white/10 p-3">
+        <div className="flex justify-between text-lg font-bold">
+          <span>Total</span>
+          <span>{formatCents(ticketTotal(ticket))}</span>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={onClear} disabled={!ticket.lines.length} className="min-h-[48px] flex-1 rounded-md border border-white/25 text-sm font-semibold disabled:opacity-30">
+            Clear
+          </button>
+          <button type="button" onClick={onSave} disabled={!ticket.lines.length || saving} className="min-h-[48px] flex-[2] rounded-md bg-emerald-500 text-sm font-bold text-black disabled:opacity-30">
+            {saving ? "Saving…" : "Save order"}
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
