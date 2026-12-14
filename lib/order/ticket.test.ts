@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { priceRules } from "./prefixes";
-import { addLine, countInGroup, emptyTicket, lineTotal, modLabel, removeLine, removeMod, requiredRemaining, ticketTotal, toggleMod, type ModChoice } from "./ticket";
+import { armables, armedLabel, priceRules, type Armed } from "./prefixes";
+import { addLine, countInGroup, emptyTicket, lineTotal, modLabel, removeLine, requiredRemaining, ticketTotal, toggleMod, type ModChoice } from "./ticket";
 
 let n = 0;
 const id = () => `id${++n}`;
@@ -15,6 +15,7 @@ const choice = (name: string, price = 0, extra: Partial<ModChoice> = {}): ModCho
   rules,
   ...extra,
 });
+const a = (prefix: Armed["prefix"], part: number | null = null): Armed => ({ prefix, part });
 
 describe("ticket", () => {
   it("adding a line selects it; removing the selected line selects the last one", () => {
@@ -27,27 +28,32 @@ describe("ticket", () => {
 
   it("prefixes print with the modifier and use the price rule", () => {
     const line = addLine(emptyTicket(), { id: "i1", name: "Turkey Hoagie", priceCents: 1049 }, id).lines[0];
-    const r = toggleMod(line, choice("Mayo"), "Lite", null, id);
+    const r = toggleMod(line, choice("Mayo"), a("Lite"), null, id);
     expect(r.ok).toBe(true);
     expect(modLabel(r.line.mods[0])).toBe("Lite Mayo");
-    const extra = toggleMod(r.line, choice("Provolone", 75, { groupId: "g-cheese" }), "Extra", null, id).line;
+    const extra = toggleMod(r.line, choice("Provolone", 75, { groupId: "g-cheese" }), a("Extra"), null, id).line;
     expect(lineTotal(extra)).toBe(1049 + 75);
   });
 
-  it("1/2 and 1/4 toppings group under a $0 divider, half / quarter priced", () => {
+  it("halves and quarters print one per line with their position, grouped by position", () => {
     let line = addLine(emptyTicket(), { id: "p", name: "Large Plain Pizza", priceCents: 1599 }, id).lines[0];
-    line = toggleMod(line, choice("Pepperoni", 200), "1/2", null, id).line;
-    line = toggleMod(line, choice("Mushrooms", 150), null, null, id).line;
-    line = toggleMod(line, choice("Onions", 150), "1/2", null, id).line;
-    line = toggleMod(line, choice("Olives", 150), "1/4", null, id).line;
-    expect(line.mods.map(modLabel)).toEqual(["1/2", "Pepperoni", "Onions", "Mushrooms", "1/4", "Olives"]);
-    expect(line.mods.map((m) => m.priceCents)).toEqual([0, 100, 75, 150, 0, 38]);
-    // Removing the last topping under a divider removes the divider too.
-    const olives = line.mods.find((m) => m.name === "Olives")!;
-    expect(removeMod(line, olives.id).mods.map(modLabel)).toEqual(["1/2", "Pepperoni", "Onions", "Mushrooms"]);
-    // Removing a divider removes its toppings.
-    const half = line.mods.find((m) => m.name === "1/2")!;
-    expect(removeMod(line, half.id).mods.map(modLabel)).toEqual(["Mushrooms", "1/4", "Olives"]);
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 1), null, id).line;
+    line = toggleMod(line, choice("Mushrooms", 150), a("1/2", 2), null, id).line;
+    line = toggleMod(line, choice("Extra Cheese", 200), null, null, id).line;
+    line = toggleMod(line, choice("Onions", 150), a("1/2", 1), null, id).line;
+    line = toggleMod(line, choice("Olives", 150), a("1/4", 3), null, id).line;
+    expect(line.mods.map(modLabel)).toEqual(["Extra Cheese", "1st 1/2 Pepperoni", "1st 1/2 Onions", "2nd 1/2 Mushrooms", "3rd 1/4 Olives"]);
+    expect(line.mods.map((m) => m.priceCents)).toEqual([200, 100, 75, 75, 38]);
+    expect(line.mods.every((m) => m.kind === "modifier")).toBe(true); // no "1/2 with" divider rows
+  });
+
+  it("same modifier + same prefix removes it; a different prefix replaces it", () => {
+    let line = addLine(emptyTicket(), { id: "p", name: "Pizza", priceCents: 1000 }, id).lines[0];
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 1), null, id).line;
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 2), null, id).line;
+    expect(line.mods.map(modLabel)).toEqual(["2nd 1/2 Pepperoni"]);
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 2), null, id).line;
+    expect(line.mods).toHaveLength(0);
   });
 
   it("tapping a modifier that's already on the line removes it; max is respected", () => {
@@ -69,5 +75,10 @@ describe("ticket", () => {
     expect(line.mods.at(-1)?.source).toBe("library");
     const t = { lines: [line, { ...line, id: "x", qty: 2 }], selectedLineId: null };
     expect(ticketTotal(t)).toBe(1049 * 3);
+  });
+
+  it("prefix buttons: only allowed ones, fractions expanded", () => {
+    expect(armables(["Lite", "1/2"]).map(armedLabel)).toEqual(["Lite", "1st 1/2", "2nd 1/2"]);
+    expect(armables(["1/4"]).map(armedLabel)).toEqual(["1st 1/4", "2nd 1/4", "3rd 1/4", "4th 1/4"]);
   });
 });

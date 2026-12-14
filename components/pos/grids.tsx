@@ -5,7 +5,7 @@ import { ChevronLeftIcon } from "lucide-react";
 import { BAR_COLS, BAR_ROWS, DEFAULT_CATEGORY_COLOR, DEFAULT_FOLDER_COLOR, DEFAULT_ITEM_COLOR, GRID_COLS, place, rowsNeeded } from "@/lib/menu/layout";
 import type { ResolvedCategory, ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
 import { formatAddOn } from "@/lib/money";
-import type { Prefix } from "@/lib/order/prefixes";
+import type { Armed } from "@/lib/order/prefixes";
 import { cn } from "@/lib/utils";
 import { PrefixRow } from "./group-popup";
 import { PosButton } from "./pos-button";
@@ -100,28 +100,30 @@ export function ItemGrid({
   );
 }
 
+/**
+ * Mod Bar: pinned modifier groups + All Mods. Prefixes live in the modifier pop-ups; the prefix row only
+ * shows here while a "mods" category is open (its buttons apply straight to the ticket, no pop-up).
+ */
 export function ModBar({
   prefix,
   onPrefix,
+  prefixesFor,
   pinned,
   onGroup,
   onAllMods,
 }: {
-  prefix: Prefix | null;
-  onPrefix: (p: Prefix | null) => void;
+  prefix: Armed | null;
+  onPrefix: (p: Armed | null) => void;
+  /** Allowed prefixes of the open mods category's group; null = no prefix row. */
+  prefixesFor: string[] | null;
   pinned: TemplateSummary[];
   onGroup: (groupId: string) => void;
   onAllMods: () => void;
 }) {
   return (
     <div className="space-y-1.5 border-t border-white/10 bg-[#141118] p-2">
-      <div className="flex items-center gap-1.5">
-        <PrefixRow prefix={prefix} onPrefix={onPrefix} />
-        <button type="button" onClick={onAllMods} className="ml-auto min-h-[44px] rounded-md bg-sky-500 px-4 text-sm font-bold text-black">
-          All Mods
-        </button>
-      </div>
-      <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+      {prefixesFor && prefixesFor.length > 0 && <PrefixRow prefix={prefix} onPrefix={onPrefix} allowed={new Set(prefixesFor)} />}
+      <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:thin]">
         {pinned.length === 0 && <span className="py-3 text-xs text-white/50">No modifier groups pinned for this category — use All Mods.</span>}
         {pinned.map((g) => (
           <button
@@ -133,6 +135,9 @@ export function ModBar({
             {g.name}
           </button>
         ))}
+        <button type="button" onClick={onAllMods} className="ml-auto min-h-[44px] shrink-0 rounded-md bg-sky-500 px-4 text-sm font-bold text-black">
+          All Mods
+        </button>
       </div>
     </div>
   );

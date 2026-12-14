@@ -6,8 +6,8 @@
  * with Done / Exit. Edits go to a draft line; Done commits it.
  */
 import { formatAddOn } from "@/lib/money";
-import { PREFIXES, type Prefix } from "@/lib/order/prefixes";
-import { countInGroup, requiredRemaining, type TicketLine } from "@/lib/order/ticket";
+import { armables, armedLabel, PREFIXES, type Armed } from "@/lib/order/prefixes";
+import { countInGroup, modLabel, requiredRemaining, type TicketLine } from "@/lib/order/ticket";
 import { cn } from "@/lib/utils";
 import { PosButton } from "./pos-button";
 import type { GroupView, PosOption } from "./pos-model";
@@ -23,20 +23,22 @@ export function ruleText(g: GroupView) {
   return max === 1 ? "Optional · pick 1" : `Optional · up to ${max}`;
 }
 
-export function PrefixRow({ prefix, onPrefix, allowed }: { prefix: Prefix | null; onPrefix: (p: Prefix | null) => void; allowed?: Set<string> }) {
+const sameArmed = (a: Armed | null, b: Armed) => !!a && a.prefix === b.prefix && a.part === b.part;
+
+/** Prefix buttons. Only the prefixes allowed for the group(s) are shown; 1/2 and 1/4 expand into their halves / quarters. */
+export function PrefixRow({ prefix, onPrefix, allowed }: { prefix: Armed | null; onPrefix: (p: Armed | null) => void; allowed?: Set<string> }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {PREFIXES.map((p) => {
-        const on = prefix === p;
-        const off = allowed && !allowed.has(p);
+      {armables(allowed ?? PREFIXES).map((a) => {
+        const on = sameArmed(prefix, a);
+        const p = armedLabel(a);
         return (
           <button
             key={p}
             type="button"
-            disabled={off}
-            onClick={() => onPrefix(on ? null : p)}
+            onClick={() => onPrefix(on ? null : a)}
             className={cn(
-              "min-h-[44px] min-w-[56px] rounded-md border px-3 text-sm font-bold transition disabled:opacity-25",
+              "min-h-[44px] min-w-[56px] rounded-md border px-3 text-sm font-bold transition",
               on ? "border-yellow-300 bg-yellow-300 text-black" : "border-white/25 bg-white/5 text-white hover:bg-white/10",
             )}
           >
@@ -78,8 +80,8 @@ export function GroupPopup({
   line: TicketLine;
   groups: GroupView[];
   required: boolean;
-  prefix: Prefix | null;
-  onPrefix: (p: Prefix | null) => void;
+  prefix: Armed | null;
+  onPrefix: (p: Armed | null) => void;
   onTap: (g: GroupView, o: PosOption) => void;
   onDone: () => void;
   onExit: () => void;
@@ -125,7 +127,7 @@ export function GroupPopup({
                   return (
                     <PosButton key={o.key} color={m ? "#f2c14e" : "#e3eaa9"} selected={!!m} disabled={!o.inStock} onClick={() => onTap(g, o)}>
                       <span>
-                        {m ? (m.prefix ? `${m.prefix} ${m.name}` : m.name) : o.name}
+                        {m ? modLabel(m) : o.name}
                         {o.priceCents > 0 && <span className="block text-[11px] font-normal opacity-80">{formatAddOn(o.priceCents)}</span>}
                         {!o.inStock && <span className="block text-[11px] font-normal">Out</span>}
                       </span>

@@ -1,9 +1,9 @@
 /**
  * Order-screen ticket logic. Pure functions on plain data (no React, no DB), so they're easy to test.
- * A ticket is a list of item lines; each line has modifier rows. A "1/2" or "1/4" modifier sits
- * under a $0 divider row for that fraction, like the old POS's "1/2 with" lines.
+ * A ticket is a list of item lines; each line has modifier rows. Half / quarter toppings print one per
+ * line with their position ("1st 1/2 Pepperoni", "2nd 1/2 Mushrooms") and are kept together by position.
  */
-import { FRACTION_PREFIXES, prefixedPrice, type Prefix, type PriceRule } from "./prefixes";
+import { armedLabel, FRACTION_PREFIXES, prefixedPrice, type Armed, type Prefix, type PriceRule } from "./prefixes";
 
 export type ModSource = "attached" | "library";
 
@@ -18,7 +18,10 @@ export type TicketMod = {
   groupId: string | null;
   modifierId: string | null;
   extraId: string | null;
+  /** Legacy (older saved orders): the "1/2 with" divider row this sat under. New tickets don't use dividers. */
   parentDividerId: string | null;
+  /** Half (1–2) or quarter (1–4) for "1/2" / "1/4" toppings. */
+  part: number | null;
 };
 
 export type TicketLine = { id: string; itemId: string; name: string; unitPriceCents: number; qty: number; mods: TicketMod[] };
@@ -54,11 +57,17 @@ export function removeLine(t: Ticket, lineId: string): Ticket {
 
 export const replaceLine = (t: Ticket, line: TicketLine): Ticket => ({ ...t, lines: t.lines.map((l) => (l.id === line.id ? line : l)) });
 
-/** What the ticket prints for a modifier row. */
+/** What the ticket prints for a modifier row, e.g. "Lite Mayo", "1st 1/2 Pepperoni". */
 export function modLabel(m: TicketMod): string {
   if (m.kind === "divider") return m.name;
-  if (m.parentDividerId) return m.name; // shown under its "1/2" divider
-  return m.prefix ? `${m.prefix} ${m.name}` : m.name;
+  if (!m.prefix) return m.name;
+  return `${armedLabel({ prefix: m.prefix, part: m.part })} ${m.name}`;
+}
+
+/** Whole modifiers keep their order; then half toppings by half (1st, 2nd), then quarters by quarter. */
+function arrange(mods: TicketMod[]): TicketMod[] {
+  const rank = (m: TicketMod) => (m.prefix && FRACTION_PREFIXES.includes(m.prefix) ? (m.prefix === "1/2" ? 10 : 20) + (m.part ?? 0) : 0);
+  return mods.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map((x) => x.m);
 }
 
 const sameChoice = (m: TicketMod, c: ModChoice) =>
@@ -82,13 +91,17 @@ export function removeMod(line: TicketLine, modId: string): TicketLine {
 export type ApplyResult = { line: TicketLine; ok: true } | { line: TicketLine; ok: false; reason: string };
 
 /**
- * Tap a modifier on a line. Tapping one that's already there (any prefix) removes it.
+ * Tap a modifier on a line with an optional armed prefix. Tapping one that's already there with the
+ * same prefix removes it; with a different prefix it's replaced (e.g. "Mayo" → "Lite Mayo").
  * `max` is the group's max picks (null = no limit).
  */
-export function toggleMod(line: TicketLine, c: ModChoice, prefix: Prefix | null, max: number | null, newId: IdGen): ApplyResult {
+export function toggleMod(line: TicketLine, c: ModChoice, armed: Armed | null, max: number | null, newId: IdGen): ApplyResult {
+  const prefix = armed?.prefix ?? null;
+  const part = armed?.part ?? null;
   const existing = line.mods.find((m) => sameChoice(m, c));
-  if (existing) return { line: removeMod(line, existing.id), ok: true };
-  if (max !== null && countInGroup(line, c.groupId) >= max) return { line, ok: false, reason: `Up to ${max} — remove one first` };
+  if (existing && existing.prefix === prefix && existing.part === part) return { line: removeMod(line, existing.id), ok: true };
+  const base = existing ? removeMod(line, existing.id) : line;
+  if (!existing && max !== null && countInGroup(line, c.groupId) >= max) return { line, ok: false, reason: `Up to ${max} — remove one first` };
 
   const mod: TicketMod = {
     id: newId(),
@@ -101,19 +114,9 @@ export function toggleMod(line: TicketLine, c: ModChoice, prefix: Prefix | null,
     modifierId: c.modifierId,
     extraId: c.extraId,
     parentDividerId: null,
+    part,
   };
-  if (!prefix || !FRACTION_PREFIXES.includes(prefix)) return { line: { ...line, mods: [...line.mods, mod] }, ok: true };
-
-  // 1/2, 1/4: group under that fraction's divider (created on first use).
-  let mods = [...line.mods];
-  let divider = mods.find((m) => m.kind === "divider" && m.name === prefix);
-  if (!divider) {
-    divider = { id: newId(), kind: "divider", name: prefix, prefix, priceCents: 0, source: c.source, groupId: null, modifierId: null, extraId: null, parentDividerId: null };
-    mods.push(divider);
-  }
-  const lastChild = mods.map((m, i) => (m.parentDividerId === divider!.id || m.id === divider!.id ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
-  mods = [...mods.slice(0, lastChild + 1), { ...mod, parentDividerId: divider.id }, ...mods.slice(lastChild + 1)];
-  return { line: { ...line, mods }, ok: true };
+  return { line: { ...base, mods: arrange([...base.mods, mod]) }, ok: true };
 }
 
 /** Selections still needed to meet each group's minimum. */

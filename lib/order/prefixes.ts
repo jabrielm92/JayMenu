@@ -60,3 +60,22 @@ export function prefixedPrice(baseCents: number, prefix: Prefix | null | undefin
       return baseCents;
   }
 }
+
+/** How many parts a fraction prefix splits into ("1/2" → halves 1–2, "1/4" → quarters 1–4). */
+export const PART_COUNT: Partial<Record<Prefix, number>> = { "1/2": 2, "1/4": 4 };
+
+export const ordinal = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
+
+/** An armed prefix, with the half / quarter for fraction prefixes. */
+export type Armed = { prefix: Prefix; part: number | null };
+
+/** "Lite", "1st 1/2", "3rd 1/4" */
+export const armedLabel = (a: Armed) => (a.part ? `${ordinal(a.part)} ${a.prefix}` : a.prefix);
+
+/** Every armable button for a set of allowed prefixes, in order (fractions expand into their parts). */
+export function armables(allowed: Iterable<string>): Armed[] {
+  const set = new Set(allowed);
+  return PREFIXES.filter((p) => set.has(p)).flatMap((p): Armed[] =>
+    PART_COUNT[p] ? Array.from({ length: PART_COUNT[p]! }, (_, i) => ({ prefix: p, part: i + 1 })) : [{ prefix: p, part: null }],
+  );
+}

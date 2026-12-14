@@ -11,7 +11,7 @@ import { saveOrderAction } from "@/app/order/[storeId]/actions";
 import { BAR_COLS, place } from "@/lib/menu/layout";
 import type { ResolvedItem } from "@/lib/menu/resolve";
 import type { PosData } from "@/lib/order/pos-data";
-import type { Prefix } from "@/lib/order/prefixes";
+import { armedLabel, type Armed } from "@/lib/order/prefixes";
 import { addLine, emptyTicket, modLabel, removeLine, removeMod, replaceLine, requiredRemaining, selectLine, toggleMod, type Ticket, type TicketLine } from "@/lib/order/ticket";
 import { GroupPopup } from "./group-popup";
 import { CategoryBar, ItemGrid, ModBar } from "./grids";
@@ -40,7 +40,7 @@ export function OrderScreen({ data }: { data: PosData }) {
   const [ticket, setTicket] = useState<Ticket>(emptyTicket);
   const [categoryId, setCategoryId] = useState<string | null>(firstCategory);
   const [folderId, setFolderId] = useState<string | null>(null);
-  const [prefix, setPrefix] = useState<Prefix | null>(null);
+  const [prefix, setPrefix] = useState<Armed | null>(null);
   const [popup, setPopup] = useState<Popup | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -57,8 +57,8 @@ export function OrderScreen({ data }: { data: PosData }) {
 
   /** Apply a tap to a line, honoring the armed prefix. Returns the new line, or null if refused. */
   const tapOn = (line: TicketLine, g: GroupView, o: PosOption): TicketLine | null => {
-    if (prefix && !g.allowedPrefixes.includes(prefix)) {
-      toast.error(`“${prefix}” isn't available for ${g.name}`);
+    if (prefix && !g.allowedPrefixes.includes(prefix.prefix)) {
+      toast.error(`“${armedLabel(prefix)}” isn't available for ${g.name}`);
       return null;
     }
     const r = toggleMod(line, choiceOf(g, o), prefix, g.max, newId);
@@ -138,7 +138,7 @@ export function OrderScreen({ data }: { data: PosData }) {
         ) : (
           <div className="flex-1" />
         )}
-        <ModBar prefix={prefix} onPrefix={setPrefix} pinned={pinned} onGroup={openGroup} onAllMods={() => (needLine() ? setPopup({ kind: "library" }) : null)} />
+        <ModBar prefix={prefix} onPrefix={setPrefix} prefixesFor={modsView ? modsView.allowedPrefixes : null} pinned={pinned} onGroup={openGroup} onAllMods={() => (needLine() ? setPopup({ kind: "library" }) : null)} />
         <CategoryBar
           categories={categories}
           activeId={category?.id ?? null}

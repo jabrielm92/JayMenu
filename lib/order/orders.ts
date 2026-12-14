@@ -30,6 +30,7 @@ export async function saveOrder(db: DB, storeId: string, lines: TicketLine[]) {
             priceCents: m.priceCents,
             source: m.source,
             parentDividerId: m.parentDividerId ? (dbIds.get(m.parentDividerId) ?? null) : null,
+            part: m.part,
             sortOrder: mi,
           },
         });

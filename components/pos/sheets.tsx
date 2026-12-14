@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { recentOrdersAction } from "@/app/order/[storeId]/actions";
 import { formatCents } from "@/lib/money";
+import { ordinal } from "@/lib/order/prefixes";
 import { Overlay } from "./group-popup";
 
 const sheetBtn = "min-h-[48px] w-full rounded-md px-4 text-left text-base font-semibold hover:bg-white/10";
@@ -31,7 +32,7 @@ type SavedOrder = {
   number: number;
   totalCents: number;
   createdAt: string;
-  lines: { id: string; name: string; qty: number; unitPriceCents: number; modifiers: { id: string; kind: string; name: string; prefix: string | null; priceCents: number; source: string; parentDividerId: string | null }[] }[];
+  lines: { id: string; name: string; qty: number; unitPriceCents: number; modifiers: { id: string; kind: string; name: string; prefix: string | null; priceCents: number; source: string; parentDividerId: string | null; part: number | null }[] }[];
 };
 
 export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: () => void }) {
@@ -63,7 +64,7 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
                 {l.modifiers.map((m) => (
                   <div key={m.id} className={`flex justify-between ${m.parentDividerId ? "pl-8" : "pl-4"} text-white/80`}>
                     <span>
-                      {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.prefix} ${m.name}`}
+                      {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.part ? `${ordinal(m.part)} ` : ""}${m.prefix} ${m.name}`}
                       {m.source === "library" && <span className="ml-2 rounded bg-sky-800 px-1 font-sans text-[10px]">library</span>}
                     </span>
                     {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
