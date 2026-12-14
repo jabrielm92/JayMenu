@@ -23,11 +23,12 @@ import { MenuDataProvider } from "@/components/editor/menu-data";
 import { useChange } from "@/components/editor/use-change";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BAR_COLS, BAR_ROWS, DEFAULT_CATEGORY_COLOR, DEFAULT_FOLDER_COLOR, DEFAULT_ITEM_COLOR, GRID_COLS, place, rowsNeeded } from "@/lib/menu/layout";
+import { place, rowsNeeded } from "@/lib/menu/layout";
 import type { ResolvedCategory } from "@/lib/menu/resolve";
 import type { PosData } from "@/lib/order/pos-data";
 import { cn } from "@/lib/utils";
 import { ColorPicker } from "./color-picker";
+import { PosSettingsPanel } from "./pos-settings-panel";
 import { LayoutGrid, type GridCell } from "./layout-grid";
 
 type Pos = { row: number; col: number };
@@ -42,7 +43,7 @@ function withMove<T extends { key: string } & Pos>(cells: T[], key: string, to: 
   return out;
 }
 
-function RowColPicker({ value, maxRow, onPick }: { value: Pos; maxRow: number; onPick: (p: Pos) => void }) {
+function RowColPicker({ value, maxRow, maxCol, onPick }: { value: Pos; maxRow: number; maxCol: number; onPick: (p: Pos) => void }) {
   return (
     <div className="flex items-center gap-1 text-sm">
       <span className="text-muted-foreground">Row</span>
@@ -53,7 +54,7 @@ function RowColPicker({ value, maxRow, onPick }: { value: Pos; maxRow: number; o
       </select>
       <span className="ml-1 text-muted-foreground">Col</span>
       <select value={value.col} onChange={(e) => onPick({ row: value.row, col: Number(e.target.value) })} className="h-8 rounded-md border bg-background px-1">
-        {Array.from({ length: 6 }, (_, i) => i + 1).map((c) => (
+        {Array.from({ length: maxCol }, (_, i) => i + 1).map((c) => (
           <option key={c}>{c}</option>
         ))}
       </select>
@@ -120,11 +121,13 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
   const [newFolder, setNewFolder] = useState("");
 
   const cat: ResolvedCategory | undefined = cats.find((c) => c.id === catId) ?? cats[0];
+  const S = data.settings;
+  const gridCols = cat?.gridCols ?? S.gridCols;
 
   // ----- category bar -----
-  const barPlaced = place(cats.map((c) => ({ ...c, key: c.id, row: c.barRow, col: c.barCol })), BAR_COLS);
-  const barRows = rowsNeeded(barPlaced, BAR_ROWS);
-  const barCells: GridCell[] = barPlaced.map((c) => ({ key: c.id, label: c.name, row: c.row, col: c.col, color: c.color ?? DEFAULT_CATEGORY_COLOR, dim: !c.isActive && !c.modGroupId }));
+  const barPlaced = place(cats.map((c) => ({ ...c, key: c.id, row: c.barRow, col: c.barCol })), S.barCols);
+  const barRows = rowsNeeded(barPlaced, S.barRows);
+  const barCells: GridCell[] = barPlaced.map((c) => ({ key: c.id, label: c.name, row: c.row, col: c.col, color: c.color ?? S.categoryColor, dim: !c.isActive && !c.modGroupId }));
   const moveCategory = (to: Pos) => {
     if (!cat) return;
     const pos = withMove(barPlaced, cat.id, to);
@@ -138,14 +141,14 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
   const things: Thing[] = !cat
     ? []
     : folder
-      ? cat.items.filter((i) => i.folderId === folder.id).map((i) => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? DEFAULT_ITEM_COLOR, dim: !i.isAvailable }))
+      ? cat.items.filter((i) => i.folderId === folder.id).map((i) => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? S.itemColor, dim: !i.isAvailable }))
       : [
-          ...cat.folders.map((f): Thing => ({ key: `folder:${f.id}`, kind: "folder", id: f.id, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol, color: f.color ?? cat.color ?? DEFAULT_FOLDER_COLOR, marker: "▸" })),
+          ...cat.folders.map((f): Thing => ({ key: `folder:${f.id}`, kind: "folder", id: f.id, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol, color: f.color ?? S.folderColor, marker: "▸" })),
           ...cat.items
             .filter((i) => !i.folderId || !cat.folders.some((f) => f.id === i.folderId))
-            .map((i): Thing => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? DEFAULT_ITEM_COLOR, dim: !i.isAvailable })),
+            .map((i): Thing => ({ key: `item:${i.id}`, kind: "item", id: i.id, name: i.name, sortOrder: i.sortOrder, row: i.gridRow ?? null, col: i.gridCol ?? null, color: i.color ?? S.itemColor, dim: !i.isAvailable })),
         ];
-  const placed = place(things, GRID_COLS);
+  const placed = place(things, gridCols);
   const gridRows = rowsNeeded(placed, 3) + 1; // one spare row to move things into
   const selected = placed.find((p) => p.key === cellKey);
   const saveGrid = (pos: Map<string, Pos | { row: null; col: null }>) =>
@@ -192,12 +195,14 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
             </Link>
           </div>
 
+          <PosSettingsPanel storeId={data.storeId} settings={S} />
+
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
             {/* ---------- left: category bar + category settings + pins ---------- */}
             <div className="space-y-4">
               <section className="space-y-2">
                 <h2 className="font-semibold">Category bar</h2>
-                <LayoutGrid cells={barCells} rows={barRows + (barMoving ? 1 : 0)} selectedKey={cat?.id ?? null} moving={barMoving} onSelect={selectCategory} onTarget={(row, col) => moveCategory({ row, col })} minHeight={44} />
+                <LayoutGrid cells={barCells} rows={barRows + (barMoving ? 1 : 0)} selectedKey={cat?.id ?? null} moving={barMoving} onSelect={selectCategory} onTarget={(row, col) => moveCategory({ row, col })} minHeight={44} cols={S.barCols} background={S.background} />
               </section>
 
               {cat && (
@@ -209,13 +214,28 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                     </Button>
                     {(() => {
                       const p = barPlaced.find((c) => c.id === cat.id)!;
-                      return <RowColPicker value={p} maxRow={barRows + 1} onPick={moveCategory} />;
+                      return <RowColPicker value={p} maxRow={barRows + 1} maxCol={S.barCols} onPick={moveCategory} />;
                     })()}
                   </div>
                   <div className="space-y-1">
                     <span className="text-xs text-muted-foreground">Color</span>
                     <ColorPicker value={cat.color} onChange={(color) => run(() => updateCategoryAction({ categoryId: cat.id, patch: { color } }))} />
                   </div>
+                  <label className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">Item grid columns</span>
+                    <select
+                      value={cat.gridCols ?? ""}
+                      onChange={(e) => run(() => updateCategoryAction({ categoryId: cat.id, patch: { gridCols: e.target.value ? Number(e.target.value) : null } }))}
+                      className="h-8 rounded-md border bg-background px-2"
+                    >
+                      <option value="">Default ({S.gridCols})</option>
+                      {Array.from({ length: 8 }, (_, i) => i + 3).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <label className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="text-muted-foreground">Mods category</span>
                     <select
@@ -302,6 +322,8 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                     moving={cellMoving}
                     onSelect={(k) => (setCellKey(k === cellKey ? null : k), setCellMoving(false))}
                     onTarget={(row, col) => moveCell({ row, col })}
+                    cols={gridCols}
+                    background={S.background}
                   />
                 )}
 
@@ -315,7 +337,7 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                       <Button size="sm" variant={cellMoving ? "default" : "outline"} onClick={() => setCellMoving(!cellMoving)}>
                         <MoveIcon /> {cellMoving ? "Tap a cell…" : "Move"}
                       </Button>
-                      <RowColPicker value={selected} maxRow={gridRows} onPick={moveCell} />
+                      <RowColPicker value={selected} maxRow={gridRows} maxCol={gridCols} onPick={moveCell} />
                     </div>
                     <div className="space-y-1">
                       <span className="text-xs text-muted-foreground">Button color</span>

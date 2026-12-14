@@ -19,6 +19,8 @@ import { ModLibrary } from "./mod-library";
 import { buildLookups, choiceOf, groupView, itemGroups, type GroupView, type PosOption } from "./pos-model";
 import { ActionSheet, RecentOrders } from "./sheets";
 import { TicketPanel } from "./ticket-panel";
+import { PosThemeProvider } from "./theme";
+import { themeVars } from "@/lib/order/settings";
 
 const newId = () => crypto.randomUUID();
 
@@ -114,11 +116,12 @@ export function OrderScreen({ data }: { data: PosData }) {
   };
 
   return (
-    <div className="flex h-dvh min-h-0 bg-[#0d0b10] text-white select-none">
+    <PosThemeProvider value={data.settings}>
+    <div className="flex h-dvh min-h-0 bg-[var(--pos-bg)] text-[var(--pos-text)] select-none" style={themeVars(data.settings) as React.CSSProperties}>
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 px-3 pt-2 text-sm">
           <span className="font-bold">{category?.name}</span>
-          <span className="truncate text-white/50">{selected ? `Selected: ${selected.name}` : "No line selected"}</span>
+          <span className="truncate text-[var(--pos-muted)]">{selected ? `Selected: ${selected.name}` : "No line selected"}</span>
         </header>
         {category ? (
           <ItemGrid
@@ -237,5 +240,6 @@ export function OrderScreen({ data }: { data: PosData }) {
         })()}
       {popup?.kind === "orders" && <RecentOrders storeId={data.storeId} onClose={() => setPopup(null)} />}
     </div>
+    </PosThemeProvider>
   );
 }

@@ -258,9 +258,7 @@ const PIZZA_GROUPS: GroupSpec[] = [
 
 const PIZZA: CategorySpec = {
   name: "Pizza",
-  color: "#c94a77",
   bar: [1, 1],
-  itemColor: "#e8a3bd",
   items: [
     { name: "Small Plain Pizza", price: 1199, groups: ["Pizza Toppings", "Pizza Prep"], row: 1, col: 1 },
     { name: "Large Plain Pizza", price: 1599, groups: ["Pizza Toppings", "Pizza Prep"], row: 1, col: 2 },
@@ -271,27 +269,39 @@ const PIZZA: CategorySpec = {
 };
 
 /** Like the old POS "Sand Mods" key: its grid is the Sandwich Toppings modifiers, applied to the selected line. */
-const SANDWICH_MODS: CategorySpec = { name: "Sandwich Mods", color: "#dcd0f3", bar: [1, 5], modGroup: "Sandwich Toppings", items: [] };
+const SANDWICH_MODS: CategorySpec = { name: "Sandwich Mods", bar: [1, 5], modGroup: "Sandwich Toppings", items: [] };
 
-/** Category bar slot [row, col], color, item button color and folders. */
-const CATEGORY_POS: Record<string, Pick<CategorySpec, "color" | "bar" | "itemColor" | "folders">> = {
-  "Breakfast Platters": { color: "#5b78e3", bar: [1, 2] },
+/**
+ * Colors the first order-screen seed used (Dec 2026). Start-up clears exactly these once, so the
+ * new default look (white + green, from POS Settings) shows — colors set by the owner are kept.
+ */
+export const LEGACY_SEED_COLORS = {
+  categories: {
+    Pizza: "#c94a77", "Breakfast Platters": "#5b78e3", "Hoagies & Cheesesteaks": "#93d6cf", Burgers: "#c94a77", Beverages: "#dcd0f3",
+    Omelettes: "#5b78e3", "Pancakes, Waffles & French Toast": "#5b78e3", "Breakfast Sandwiches": "#93d6cf", "Clubs & Wraps": "#93d6cf",
+    Salads: "#dcd0f3", "Kids Menu": "#a40fe0", "Wings & Baskets": "#c94a77", Sides: "#dcd0f3", "Sandwich Mods": "#dcd0f3",
+  } as Record<string, string>,
+  itemsByCategory: { Pizza: "#e8a3bd", "Hoagies & Cheesesteaks": "#b9e6e0", Burgers: "#e8a3bd" } as Record<string, string>,
+  folders: { Cheesesteaks: "#93d6cf", Coffee: "#f2c14e" } as Record<string, string>,
+};
+
+/** Category bar slot [row, col] and folders. Colors come from POS Settings (white + green by default). */
+const CATEGORY_POS: Record<string, Pick<CategorySpec, "bar" | "folders">> = {
+  "Breakfast Platters": { bar: [1, 2] },
   "Hoagies & Cheesesteaks": {
-    color: "#93d6cf",
     bar: [1, 3],
-    itemColor: "#b9e6e0",
-    folders: [{ name: "Cheesesteaks", items: ["Cheesesteak", "Chicken Cheesesteak", "Pizza Steak"], color: "#93d6cf", row: 1, col: 1 }],
+    folders: [{ name: "Cheesesteaks", items: ["Cheesesteak", "Chicken Cheesesteak", "Pizza Steak"], row: 1, col: 1 }],
   },
-  Burgers: { color: "#c94a77", bar: [1, 4], itemColor: "#e8a3bd" },
-  Beverages: { color: "#dcd0f3", bar: [1, 6], folders: [{ name: "Coffee", items: ["Coffee", "Iced Coffee"], color: "#f2c14e", row: 1, col: 1 }] },
-  Omelettes: { color: "#5b78e3", bar: [2, 1] },
-  "Pancakes, Waffles & French Toast": { color: "#5b78e3", bar: [2, 2] },
-  "Breakfast Sandwiches": { color: "#93d6cf", bar: [2, 3] },
-  "Clubs & Wraps": { color: "#93d6cf", bar: [2, 4] },
-  Salads: { color: "#dcd0f3", bar: [2, 5] },
-  "Kids Menu": { color: "#a40fe0", bar: [2, 6] },
-  "Wings & Baskets": { color: "#c94a77", bar: [3, 1] },
-  Sides: { color: "#dcd0f3", bar: [3, 2] },
+  Burgers: { bar: [1, 4] },
+  Beverages: { bar: [1, 6], folders: [{ name: "Coffee", items: ["Coffee", "Iced Coffee"], row: 1, col: 1 }] },
+  Omelettes: { bar: [2, 1] },
+  "Pancakes, Waffles & French Toast": { bar: [2, 2] },
+  "Breakfast Sandwiches": { bar: [2, 3] },
+  "Clubs & Wraps": { bar: [2, 4] },
+  Salads: { bar: [2, 5] },
+  "Kids Menu": { bar: [2, 6] },
+  "Wings & Baskets": { bar: [3, 1] },
+  Sides: { bar: [3, 2] },
 };
 
 const PINS = [
@@ -315,6 +325,7 @@ export const BIG_DEMO: StoreSpec = {
   groups: [...BASE.groups.map((g) => ({ ...g, ...GROUP_POS[g.name] })), ...PIZZA_GROUPS],
   categories: [...BASE.categories.map((c) => ({ ...c, ...CATEGORY_POS[c.name] })), PIZZA, SANDWICH_MODS],
   pins: PINS,
+  legacyColors: LEGACY_SEED_COLORS,
 };
 
 /** Adds the order-screen setup to an existing Big Demo Diner without touching edits (runs on every start). */

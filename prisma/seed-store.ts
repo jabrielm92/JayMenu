@@ -1,6 +1,7 @@
 // Declarative store seeder: describe a store as plain data, get it created (wipe-and-recreate).
 // Throws on any unknown item / group / modifier name so specs can't silently drift.
 import type { PrismaClient } from "../lib/generated/prisma/client";
+import { readPosSettings, THEME_VERSION } from "../lib/order/settings";
 
 /** [name, priceCents] or [name, priceCents, { inStock: false }] */
 export type OptionSpec = [string, number] | [string, number, { inStock?: boolean }];
@@ -62,6 +63,8 @@ export type StoreSpec = {
   categories: CategorySpec[];
   overrides: OverrideSpec[];
   pins?: PinSpec[];
+  /** Colors an earlier seed set; cleared once (exact matches only) when the default look changes. */
+  legacyColors?: { categories: Record<string, string>; itemsByCategory: Record<string, string>; folders: Record<string, string> };
 };
 
 export async function seedStore(prisma: PrismaClient, spec: StoreSpec) {
@@ -162,7 +165,24 @@ export async function seedStore(prisma: PrismaClient, spec: StoreSpec) {
  */
 export async function applyPosSetup(prisma: PrismaClient, spec: StoreSpec) {
   const storeId = spec.id;
-  if (!(await prisma.store.findUnique({ where: { id: storeId } }))) return;
+  const store = await prisma.store.findUnique({ where: { id: storeId } });
+  if (!store) return;
+
+  // One-time move to the current default look: clear colors the old seed set (exact matches only).
+  const settings = readPosSettings(store.posSettings);
+  if (settings.themeVersion !== THEME_VERSION) {
+    const legacy = spec.legacyColors;
+    if (legacy) {
+      const cats = await prisma.category.findMany({ where: { storeId }, include: { folders: true } });
+      for (const c of cats) {
+        if (c.color && legacy.categories[c.name] === c.color) await prisma.category.update({ where: { id: c.id }, data: { color: null } });
+        const itemColor = legacy.itemsByCategory[c.name];
+        if (itemColor) await prisma.item.updateMany({ where: { categoryId: c.id, color: itemColor }, data: { color: null } });
+        for (const f of c.folders) if (f.color && legacy.folders[f.name] === f.color) await prisma.gridFolder.update({ where: { id: f.id }, data: { color: null } });
+      }
+    }
+    await prisma.store.update({ where: { id: storeId }, data: { posSettings: { ...settings, themeVersion: THEME_VERSION } } });
+  }
 
   // Modifier groups: create missing ones; set type/prefixes where never set.
   const groupIds = new Map<string, string>();

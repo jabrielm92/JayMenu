@@ -5,20 +5,10 @@ import { useState } from "react";
 import type { TemplateSummary } from "@/lib/menu/resolve";
 import { Overlay } from "./group-popup";
 import { PosButton } from "./pos-button";
-
-const TYPE_COLOR: Record<string, string> = {
-  sandwich: "#93d6cf",
-  pizza: "#e8a3bd",
-  salad: "#9fd36b",
-  sauce: "#f28c5b",
-  breakfast: "#a9b8f0",
-  burger: "#e8a3bd",
-  beverage: "#dcd0f3",
-  sides: "#f2c14e",
-  kids: "#d6a3f0",
-};
+import { colsStyle, usePosTheme } from "./theme";
 
 export function ModLibrary({ templates, onPick, onClose }: { templates: TemplateSummary[]; onPick: (groupId: string) => void; onClose: () => void }) {
+  const theme = usePosTheme();
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
   const list = templates.filter((t) => !query || t.name.toLowerCase().includes(query) || t.modifiers.some((m) => m.name.toLowerCase().includes(query)));
@@ -26,25 +16,25 @@ export function ModLibrary({ templates, onPick, onClose }: { templates: Template
 
   return (
     <Overlay onBackdrop={onClose}>
-      <div className="flex items-center gap-3 border-b border-white/10 p-4">
+      <div className="flex items-center gap-3 border-b border-[var(--pos-border)] p-4">
         <h2 className="text-lg font-bold">Modifier Library</h2>
         <input
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search modifier groups or modifiers…"
-          className="h-11 flex-1 rounded-md border border-white/20 bg-white/5 px-3 text-base text-white placeholder:text-white/40"
+          className="h-11 flex-1 rounded-md border border-[var(--pos-border)] bg-[var(--pos-soft)] px-3 text-base text-[var(--pos-text)] placeholder:text-[var(--pos-muted)]"
         />
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
         {types.map((type) => (
           <section key={type}>
-            <h3 className="mb-2 text-xs font-bold tracking-wider text-white/60 uppercase">{type}</h3>
-            <div className="grid grid-cols-6 gap-2">
+            <h3 className="mb-2 text-xs font-bold tracking-wider text-[var(--pos-muted)] uppercase">{type}</h3>
+            <div className="grid gap-2" style={colsStyle(theme.gridCols)}>
               {list
                 .filter((t) => (t.type ?? "other") === type)
                 .map((t) => (
-                  <PosButton key={t.id} color={TYPE_COLOR[type] ?? "#d9d9d9"} onClick={() => onPick(t.id)}>
+                  <PosButton key={t.id} color={t.posColor ?? theme.folderColor} onClick={() => onPick(t.id)}>
                     <span>
                       {t.name}
                       <span className="block text-[11px] font-normal opacity-75">{t.modifiers.length} mods</span>
@@ -54,10 +44,10 @@ export function ModLibrary({ templates, onPick, onClose }: { templates: Template
             </div>
           </section>
         ))}
-        {list.length === 0 && <p className="text-sm text-white/60">No modifier groups match.</p>}
+        {list.length === 0 && <p className="text-sm text-[var(--pos-muted)]">No modifier groups match.</p>}
       </div>
-      <div className="flex justify-end border-t border-white/10 p-3">
-        <button type="button" onClick={onClose} className="min-h-[44px] rounded-md border border-white/25 px-5 text-sm font-semibold hover:bg-white/5">
+      <div className="flex justify-end border-t border-[var(--pos-border)] p-3">
+        <button type="button" onClick={onClose} className="min-h-[44px] rounded-md border border-[var(--pos-border)] px-5 text-sm font-semibold hover:bg-[var(--pos-soft)]">
           Close
         </button>
       </div>

@@ -17,6 +17,8 @@ export function LayoutGrid({
   onSelect,
   onTarget,
   minHeight = 52,
+  cols = 6,
+  background = "#ffffff",
 }: {
   cells: GridCell[];
   rows: number;
@@ -25,13 +27,15 @@ export function LayoutGrid({
   onSelect: (key: string) => void;
   onTarget: (row: number, col: number) => void;
   minHeight?: number;
+  cols?: number;
+  background?: string;
 }) {
   const at = new Map(cells.map((c) => [`${c.row}:${c.col}`, c]));
   const slots: { row: number; col: number }[] = [];
-  for (let r = 1; r <= rows; r++) for (let c = 1; c <= 6; c++) slots.push({ row: r, col: c });
+  for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) slots.push({ row: r, col: c });
 
   return (
-    <div className="grid grid-cols-6 gap-1.5 rounded-lg bg-[#0d0b10] p-2">
+    <div className="grid gap-1.5 rounded-lg border p-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, background }}>
       {slots.map(({ row, col }) => {
         const c = at.get(`${row}:${col}`);
         const sel = c && c.key === selectedKey;
@@ -43,7 +47,7 @@ export function LayoutGrid({
               aria-label={`Empty cell row ${row} column ${col}`}
               onClick={() => moving && onTarget(row, col)}
               style={{ minHeight }}
-              className={cn("rounded-md border border-dashed border-white/15", moving && "border-yellow-300/70 bg-yellow-300/10 hover:bg-yellow-300/25")}
+              className={cn("rounded-md border border-dashed border-gray-400/40", moving && "border-amber-500/80 bg-amber-300/15 hover:bg-amber-300/30")}
             />
           );
         return (
@@ -55,8 +59,8 @@ export function LayoutGrid({
             className={cn(
               "rounded-md px-1 text-center text-xs leading-tight font-semibold break-words",
               c.dim && "opacity-40",
-              sel && "ring-4 ring-yellow-300 ring-offset-2 ring-offset-[#0d0b10]",
-              moving && !sel && "outline outline-2 outline-yellow-300/50",
+              sel && "ring-4 ring-amber-400 ring-offset-2",
+              moving && !sel && "outline outline-2 outline-amber-400/60",
             )}
           >
             {c.label}

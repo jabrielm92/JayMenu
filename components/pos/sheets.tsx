@@ -7,19 +7,19 @@ import { formatCents } from "@/lib/money";
 import { ordinal } from "@/lib/order/prefixes";
 import { Overlay } from "./group-popup";
 
-const sheetBtn = "min-h-[48px] w-full rounded-md px-4 text-left text-base font-semibold hover:bg-white/10";
+const sheetBtn = "min-h-[48px] w-full rounded-md px-4 text-left text-base font-semibold hover:bg-[var(--pos-soft)]";
 
 export function ActionSheet({ title, actions, onClose }: { title: string; actions: { label: string; danger?: boolean; onClick: () => void }[]; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={onClose}>
-      <div role="dialog" className="w-full max-w-sm rounded-xl border border-white/10 bg-[#1b1720] p-2 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <p className="px-4 pt-2 pb-1 text-sm text-white/60">{title}</p>
+      <div role="dialog" className="w-full max-w-sm rounded-xl border border-[var(--pos-border)] bg-[var(--pos-bg)] p-2 text-[var(--pos-text)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <p className="px-4 pt-2 pb-1 text-sm text-[var(--pos-muted)]">{title}</p>
         {actions.map((a) => (
-          <button key={a.label} type="button" className={`${sheetBtn} ${a.danger ? "text-red-300" : ""}`} onClick={a.onClick}>
+          <button key={a.label} type="button" className={`${sheetBtn} ${a.danger ? "text-red-600" : ""}`} onClick={a.onClick}>
             {a.label}
           </button>
         ))}
-        <button type="button" className={`${sheetBtn} text-white/60`} onClick={onClose}>
+        <button type="button" className={`${sheetBtn} text-[var(--pos-muted)]`} onClick={onClose}>
           Cancel
         </button>
       </div>
@@ -42,15 +42,15 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
   }, [storeId]);
   return (
     <Overlay onBackdrop={onClose}>
-      <div className="border-b border-white/10 p-4">
+      <div className="border-b border-[var(--pos-border)] p-4">
         <h2 className="text-lg font-bold">Recent orders</h2>
-        <p className="text-xs text-white/60">Modifiers applied from another group are tagged “library”.</p>
+        <p className="text-xs text-[var(--pos-muted)]">Modifiers applied from another group are tagged “library”.</p>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {orders === null && <p className="text-sm text-white/60">Loading…</p>}
-        {orders?.length === 0 && <p className="text-sm text-white/60">No saved orders yet.</p>}
+        {orders === null && <p className="text-sm text-[var(--pos-muted)]">Loading…</p>}
+        {orders?.length === 0 && <p className="text-sm text-[var(--pos-muted)]">No saved orders yet.</p>}
         {orders?.map((o) => (
-          <div key={o.id} className="rounded-lg border border-white/10 p-3 font-mono text-sm">
+          <div key={o.id} className="rounded-lg border border-[var(--pos-border)] p-3 font-mono text-sm">
             <div className="mb-1 flex justify-between font-sans font-bold">
               <span>Order #{o.number}</span>
               <span>{formatCents(o.totalCents)}</span>
@@ -62,10 +62,10 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
                   <span>{formatCents(l.unitPriceCents)}</span>
                 </div>
                 {l.modifiers.map((m) => (
-                  <div key={m.id} className={`flex justify-between ${m.parentDividerId ? "pl-8" : "pl-4"} text-white/80`}>
+                  <div key={m.id} className={`flex justify-between ${m.parentDividerId ? "pl-8" : "pl-4"} text-[var(--pos-muted)]`}>
                     <span>
                       {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.part ? `${ordinal(m.part)} ` : ""}${m.prefix} ${m.name}`}
-                      {m.source === "library" && <span className="ml-2 rounded bg-sky-800 px-1 font-sans text-[10px]">library</span>}
+                      {m.source === "library" && <span className="ml-2 rounded bg-sky-600 px-1 font-sans text-[10px] !text-white">library</span>}
                     </span>
                     {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
                   </div>
@@ -75,8 +75,8 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
           </div>
         ))}
       </div>
-      <div className="flex justify-end border-t border-white/10 p-3">
-        <button type="button" onClick={onClose} className="min-h-[44px] rounded-md border border-white/25 px-5 text-sm font-semibold hover:bg-white/5">
+      <div className="flex justify-end border-t border-[var(--pos-border)] p-3">
+        <button type="button" onClick={onClose} className="min-h-[44px] rounded-md border border-[var(--pos-border)] px-5 text-sm font-semibold hover:bg-[var(--pos-soft)]">
           Close
         </button>
       </div>

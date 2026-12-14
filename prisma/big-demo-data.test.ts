@@ -66,7 +66,7 @@ describe("order-screen setup", () => {
     const cats = await db.category.findMany({ where: { storeId: BIG_DEMO_STORE_ID }, include: { folders: { include: { items: true } } } });
     const slots = cats.filter((c) => c.barRow !== null).map((c) => `${c.barRow},${c.barCol}`);
     expect(new Set(slots).size).toBe(slots.length);
-    expect(cats.find((c) => c.name === "Pizza")).toMatchObject({ barRow: 1, barCol: 1, color: "#c94a77" });
+    expect(cats.find((c) => c.name === "Pizza")).toMatchObject({ barRow: 1, barCol: 1, color: null }); // colors come from POS Settings
     const mods = cats.find((c) => c.name === "Sandwich Mods")!;
     expect(mods.modGroupId).not.toBeNull();
     const cheesesteaks = cats.find((c) => c.name === "Hoagies & Cheesesteaks")!.folders[0];
@@ -89,13 +89,22 @@ describe("order-screen setup", () => {
     await db.modBarPin.deleteMany({ where: { storeId: BIG_DEMO_STORE_ID } });
     await db.category.updateMany({ where: { storeId: BIG_DEMO_STORE_ID }, data: { color: null, barRow: null, barCol: null } });
     await db.category.updateMany({ where: { storeId: BIG_DEMO_STORE_ID, name: "Salads" }, data: { color: "#123456" } });
+    // Old seeded colors + no theme version yet (an older database).
+    await db.store.update({ where: { id: BIG_DEMO_STORE_ID }, data: { posSettings: { background: "#000000" } } });
+    await db.category.updateMany({ where: { storeId: BIG_DEMO_STORE_ID, name: "Burgers" }, data: { color: "#c94a77" } });
+    await db.item.updateMany({ where: { category: { name: "Burgers" } }, data: { color: "#e8a3bd" } });
+    await db.item.updateMany({ where: { name: "Hamburger" }, data: { color: "#123456" } });
 
     await upgradeBigDemoPos(db);
     await upgradeBigDemoPos(db); // idempotent
     const cats = await db.category.findMany({ where: { storeId: BIG_DEMO_STORE_ID } });
     expect(cats.filter((c) => c.name === "Pizza")).toHaveLength(1);
     expect(cats.find((c) => c.name === "Salads")!.color).toBe("#123456");
-    expect(cats.find((c) => c.name === "Burgers")).toMatchObject({ barRow: 1, barCol: 4 });
+    expect(cats.find((c) => c.name === "Burgers")).toMatchObject({ barRow: 1, barCol: 4, color: null });
+    expect((await db.item.findFirstOrThrow({ where: { name: "Cheeseburger" } })).color).toBeNull();
+    expect((await db.item.findFirstOrThrow({ where: { name: "Hamburger" } })).color).toBe("#123456");
+    const settings = (await db.store.findUniqueOrThrow({ where: { id: BIG_DEMO_STORE_ID } })).posSettings as Record<string, unknown>;
+    expect(settings).toMatchObject({ background: "#000000", themeVersion: 2 }); // owner's settings kept
     expect(await db.item.count({ where: { category: { storeId: BIG_DEMO_STORE_ID, name: "Pizza" } } })).toBe(5);
     expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } })).toBeGreaterThan(20);
   });

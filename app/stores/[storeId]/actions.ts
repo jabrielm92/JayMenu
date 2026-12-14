@@ -233,6 +233,10 @@ export async function updateCategoryAction(input: unknown) {
         sortOrder: z.number().int().optional(),
         color: hex.nullable().optional(),
         modGroupId: id.nullable().optional(),
+        gridCols: z.number().int().min(3).max(10).nullable().optional(),
+        posHidden: z.boolean().optional(),
+        posName: z.string().trim().max(40).nullable().optional(),
+        timeSlotIds: z.array(id).max(20).optional(),
       }),
     }),
     input,
@@ -311,6 +315,28 @@ export async function setGroupPosSettingsAction(input: unknown) {
     }),
     input,
     (d) => changes().setGroupPosSettings(d.groupId, d.patch),
+  );
+}
+
+export async function setPosSettingsAction(input: unknown) {
+  return act(
+    z.object({
+      storeId: id,
+      patch: z.object({
+        background: hex.optional(),
+        itemColor: hex.optional(),
+        categoryColor: hex.optional(),
+        folderColor: hex.optional(),
+        modifierColor: hex.optional(),
+        accentColor: hex.optional(),
+        textSize: z.enum(["sm", "md", "lg"]).optional(),
+        barRows: z.number().int().min(1).max(6).optional(),
+        barCols: z.number().int().min(3).max(10).optional(),
+        gridCols: z.number().int().min(3).max(10).optional(),
+      }),
+    }),
+    input,
+    (d) => changes().setPosSettings(d.storeId, d.patch),
   );
 }
 

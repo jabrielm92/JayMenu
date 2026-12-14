@@ -17,7 +17,7 @@ export async function loadStoreInput(db: Reader, storeId: string): Promise<Store
     where: { id: storeId },
     include: {
       categories: {
-        include: { items: { include: { groupLinks: { include: linkInclude } } }, folders: true },
+        include: { items: { include: { groupLinks: { include: linkInclude } } }, folders: true, shortcuts: true },
       },
     },
   });
@@ -37,9 +37,11 @@ export async function loadRawSnapshot(db: Reader, storeId: string) {
     include: {
       items: { include: { groupLinks: { include: { modOverrides: true, extras: true } } } },
       folders: true,
+      shortcuts: true,
     },
   });
   const groups = await db.modifierGroup.findMany({ where: { storeId }, include: { modifiers: true } });
   const pins = await db.modBarPin.findMany({ where: { storeId } });
-  return JSON.parse(JSON.stringify({ store, categories, groups, pins }));
+  const timeSlots = await db.posTimeSlot.findMany({ where: { storeId } });
+  return JSON.parse(JSON.stringify({ store, categories, groups, pins, timeSlots }));
 }

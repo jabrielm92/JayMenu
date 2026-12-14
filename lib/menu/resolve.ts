@@ -12,6 +12,10 @@ export type TemplateModifierInput = {
   priceCents: number;
   inStock: boolean;
   sortOrder: number;
+  // Order screen (optional)
+  posHidden?: boolean;
+  posName?: string | null;
+  posColor?: string | null;
 };
 
 export type TemplateInput = {
@@ -24,6 +28,9 @@ export type TemplateInput = {
   type?: string | null;
   allowedPrefixes?: string[];
   prefixPriceRules?: unknown;
+  posHidden?: boolean;
+  posColor?: string | null;
+  timeSlotIds?: string[];
 };
 
 export type LinkInput = {
@@ -35,6 +42,8 @@ export type LinkInput = {
   minOverride: number | null;
   maxOverride: number | null;
   maxOverrideSet: boolean;
+  /** Not shown in this item's order-screen pop-up */
+  posHidden?: boolean;
 };
 
 export type ModifierOverrideInput = {
@@ -74,9 +83,35 @@ export type ItemInput = {
   gridCol?: number | null;
   color?: string | null;
   folderId?: string | null;
+  posHidden?: boolean;
+  posName?: string | null;
+  posPopup?: string;
+  timeSlotIds?: string[];
 };
 
-export type FolderInput = { id: string; name: string; color: string | null; gridRow: number | null; gridCol: number | null; sortOrder: number };
+export type FolderInput = {
+  id: string;
+  name: string;
+  color: string | null;
+  gridRow: number | null;
+  gridCol: number | null;
+  sortOrder: number;
+  posHidden?: boolean;
+  timeSlotIds?: string[];
+};
+
+/** An extra button for an existing item on another category's grid. */
+export type ShortcutInput = {
+  id: string;
+  itemId: string;
+  folderId: string | null;
+  gridRow: number | null;
+  gridCol: number | null;
+  color: string | null;
+  sortOrder: number;
+  posHidden: boolean;
+  timeSlotIds: string[];
+};
 
 export type StoreInput = {
   id: string;
@@ -94,6 +129,11 @@ export type StoreInput = {
     barCol?: number | null;
     modGroupId?: string | null;
     folders?: FolderInput[];
+    shortcuts?: ShortcutInput[];
+    posHidden?: boolean;
+    posName?: string | null;
+    gridCols?: number | null;
+    timeSlotIds?: string[];
   }>;
 };
 
@@ -111,6 +151,10 @@ export type ResolvedModifier = {
   inStock: boolean;
   sortOrder: number;
   overridden: ModifierField[];
+  // Order screen (shared settings of the modifier; item-only modifiers have none)
+  posName: string | null;
+  posColor: string | null;
+  posHidden: boolean;
 };
 
 export type ResolvedGroup = {
@@ -126,6 +170,8 @@ export type ResolvedGroup = {
   modifiers: ResolvedModifier[]; // hidden ones removed
   hiddenModifierIds: string[];
   warnings: string[];
+  /** Not shown in this item's order-screen pop-up */
+  posHidden: boolean;
 };
 
 export type ResolvedItem = ItemInput & { groups: ResolvedGroup[] };
@@ -144,6 +190,11 @@ export type ResolvedCategory = {
   /** Set on a "mods" category: the order screen grid shows this modifier group's modifiers. */
   modGroupId: string | null;
   folders: FolderInput[];
+  shortcuts: ShortcutInput[];
+  posHidden: boolean;
+  posName: string | null;
+  gridCols: number | null;
+  timeSlotIds: string[];
 };
 
 export type ResolvedMenu = {
@@ -235,6 +286,9 @@ export function resolveGroup(
       inStock: m.inStock, // stock is always global
       sortOrder: sort,
       overridden,
+      posName: m.posName ?? null,
+      posColor: m.posColor ?? null,
+      posHidden: m.posHidden ?? false,
     });
   }
 
@@ -248,6 +302,9 @@ export function resolveGroup(
       inStock: e.inStock,
       sortOrder: e.sortOrder,
       overridden: [],
+      posName: null,
+      posColor: null,
+      posHidden: false,
     });
   }
 
@@ -283,6 +340,7 @@ export function resolveGroup(
     modifiers,
     hiddenModifierIds,
     warnings,
+    posHidden: link.posHidden ?? false,
   };
 }
 
@@ -320,6 +378,10 @@ export function resolveItem(
     gridCol: item.gridCol ?? null,
     color: item.color ?? null,
     folderId: item.folderId ?? null,
+    posHidden: item.posHidden ?? false,
+    posName: item.posName ?? null,
+    posPopup: item.posPopup ?? "required",
+    timeSlotIds: item.timeSlotIds ?? [],
     groups,
   };
 }
@@ -351,6 +413,11 @@ export function resolveMenu(store: StoreInput): ResolvedMenu {
       barCol: c.barCol ?? null,
       modGroupId: c.modGroupId ?? null,
       folders: [...(c.folders ?? [])].sort(bySortThenName),
+      shortcuts: [...(c.shortcuts ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
+      posHidden: c.posHidden ?? false,
+      posName: c.posName ?? null,
+      gridCols: c.gridCols ?? null,
+      timeSlotIds: c.timeSlotIds ?? [],
     })),
   };
 }
@@ -392,6 +459,9 @@ export type TemplateSummary = {
   type: string | null;
   allowedPrefixes: string[];
   prefixPriceRules: unknown;
+  posHidden: boolean;
+  posColor: string | null;
+  timeSlotIds: string[];
 };
 
 /** Describe every template with where it is used (derived from the resolved menu). */
@@ -420,6 +490,9 @@ export function summarizeTemplates(menu: ResolvedMenu, groups: TemplateInput[]):
         type: g.type ?? null,
         allowedPrefixes: g.allowedPrefixes ?? [],
         prefixPriceRules: g.prefixPriceRules ?? null,
+        posHidden: g.posHidden ?? false,
+        posColor: g.posColor ?? null,
+        timeSlotIds: g.timeSlotIds ?? [],
       };
     });
 }

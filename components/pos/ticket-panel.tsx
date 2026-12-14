@@ -32,24 +32,24 @@ export function TicketPanel({
   }, [ticket.lines.length]);
 
   return (
-    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col border-l border-white/10 bg-[#141118] xl:w-[340px]">
-      <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
+    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col border-l border-[var(--pos-border)] bg-[var(--pos-panel)] xl:w-[340px]">
+      <div className="flex items-center justify-between border-b border-[var(--pos-border)] px-3 py-2">
         <span className="font-bold">Ticket</span>
         <div className="flex gap-1 text-xs">
-          <button type="button" onClick={onOrders} className="rounded px-2 py-1.5 text-white/70 hover:bg-white/10">
+          <button type="button" onClick={onOrders} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
             Orders
           </button>
-          <Link href={`/stores/${storeId}/menu`} className="rounded px-2 py-1.5 text-white/70 hover:bg-white/10">
+          <Link href={`/stores/${storeId}/menu`} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
             Editor
           </Link>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1 font-mono text-[13px]">
-        {ticket.lines.length === 0 && <p className="px-3 py-6 font-sans text-sm text-white/50">Tap an item to start an order. Modifiers apply to the selected line.</p>}
+        {ticket.lines.length === 0 && <p className="px-3 py-6 font-sans text-sm text-[var(--pos-muted)]">Tap an item to start an order. Modifiers apply to the selected line.</p>}
         {ticket.lines.map((l) => {
           const sel = l.id === ticket.selectedLineId;
           return (
-            <div key={l.id} className={cn("border-l-4", sel ? "border-yellow-300 bg-yellow-300/10" : "border-transparent")}>
+            <div key={l.id} className={cn("border-l-4", sel ? "border-amber-400 bg-amber-300/25" : "border-transparent")}>
               <button type="button" onClick={() => onLineTap(l.id)} className="flex w-full items-baseline justify-between px-2 py-1.5 text-left font-bold">
                 <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
                 <span>{formatCents(lineTotal(l))}</span>
@@ -60,14 +60,14 @@ export function TicketPanel({
                   type="button"
                   onClick={() => onModTap(l.id, m.id)}
                   className={cn(
-                    "flex w-full items-baseline justify-between py-0.5 pr-2 text-left text-white/85 hover:bg-white/5",
+                    "flex w-full items-baseline justify-between py-0.5 pr-2 text-left text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]",
                     m.parentDividerId ? "pl-9" : "pl-5",
-                    m.kind === "divider" && "font-bold text-yellow-200",
+                    m.kind === "divider" && "font-bold text-amber-600",
                   )}
                 >
                   <span>
                     {m.kind === "divider" ? `${modLabel(m)} with` : modLabel(m)}
-                    {m.source === "library" && <span className="ml-1.5 rounded bg-sky-800 px-1 font-sans text-[10px] text-white">lib</span>}
+                    {m.source === "library" && <span className="ml-1.5 rounded bg-sky-600 px-1 font-sans text-[10px] !text-white">lib</span>}
                   </span>
                   {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
                 </button>
@@ -77,16 +77,16 @@ export function TicketPanel({
         })}
         <div ref={end} />
       </div>
-      <div className="space-y-2 border-t border-white/10 p-3">
+      <div className="space-y-2 border-t border-[var(--pos-border)] p-3">
         <div className="flex justify-between text-lg font-bold">
           <span>Total</span>
           <span>{formatCents(ticketTotal(ticket))}</span>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={onClear} disabled={!ticket.lines.length} className="min-h-[48px] flex-1 rounded-md border border-white/25 text-sm font-semibold disabled:opacity-30">
+          <button type="button" onClick={onClear} disabled={!ticket.lines.length} className="min-h-[48px] flex-1 rounded-md border border-[var(--pos-border)] text-sm font-semibold disabled:opacity-30">
             Clear
           </button>
-          <button type="button" onClick={onSave} disabled={!ticket.lines.length || saving} className="min-h-[48px] flex-[2] rounded-md bg-emerald-500 text-sm font-bold text-black disabled:opacity-30">
+          <button type="button" onClick={onSave} disabled={!ticket.lines.length || saving} className="min-h-[48px] flex-[2] rounded-md bg-[var(--pos-accent)] text-sm font-bold text-[var(--pos-accent-text)] disabled:opacity-30">
             {saving ? "Saving…" : "Save order"}
           </button>
         </div>

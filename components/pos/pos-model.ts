@@ -8,7 +8,7 @@ import type { PosData } from "@/lib/order/pos-data";
 import { isPrefix, priceRules, type Prefix, type PriceRule } from "@/lib/order/prefixes";
 import type { ModChoice, ModSource } from "@/lib/order/ticket";
 
-export type PosOption = { key: string; modifierId: string | null; extraId: string | null; name: string; priceCents: number; inStock: boolean };
+export type PosOption = { key: string; modifierId: string | null; extraId: string | null; name: string; priceCents: number; inStock: boolean; color: string | null };
 
 export type GroupView = {
   groupId: string;
@@ -20,6 +20,8 @@ export type GroupView = {
   allowedPrefixes: Prefix[];
   rules: Record<Prefix, PriceRule>;
   options: PosOption[];
+  /** Default button color for this group's modifiers */
+  color: string | null;
 };
 
 export function buildLookups(data: PosData) {
@@ -46,14 +48,19 @@ export function groupView(lk: Lookups, itemId: string | null, groupId: string): 
       type: t.type,
       allowedPrefixes,
       rules,
-      options: attached.modifiers.map((m) => ({
-        key: m.modifierId ?? m.extraId!,
-        modifierId: m.modifierId ?? null,
-        extraId: m.extraId ?? null,
-        name: m.name,
-        priceCents: m.priceCents,
-        inStock: m.inStock,
-      })),
+      color: t.posColor,
+      options: attached.modifiers
+        .filter((m) => !m.posHidden)
+        .map((m) => ({
+          key: m.modifierId ?? m.extraId!,
+          modifierId: m.modifierId ?? null,
+          extraId: m.extraId ?? null,
+          // A short button name only replaces the shared name (an item's own rename wins).
+          name: m.posName && !m.overridden.includes("name") ? m.posName : m.name,
+          priceCents: m.priceCents,
+          inStock: m.inStock,
+          color: m.posColor,
+        })),
     };
   }
   return {
@@ -65,7 +72,10 @@ export function groupView(lk: Lookups, itemId: string | null, groupId: string): 
     type: t.type,
     allowedPrefixes,
     rules,
-    options: t.modifiers.map((m) => ({ key: m.id, modifierId: m.id, extraId: null, name: m.name, priceCents: m.priceCents, inStock: m.inStock })),
+    color: t.posColor,
+    options: t.modifiers
+      .filter((m) => !m.posHidden)
+      .map((m) => ({ key: m.id, modifierId: m.id, extraId: null, name: m.posName || m.name, priceCents: m.priceCents, inStock: m.inStock, color: m.posColor ?? null })),
   };
 }
 

@@ -11,6 +11,7 @@
 import { getPrisma, type DB } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { formatCents } from "@/lib/money";
+import { readPosSettings, type PosSettings } from "@/lib/order/settings";
 import { place } from "./layout";
 import { loadRawSnapshot, loadStoreInput } from "./load";
 import { resolveGroup, resolveMenu, toPublicMenu, type GroupField, type ModifierField } from "./resolve";
@@ -927,7 +928,7 @@ export function createChangeEngine(db: DB) {
     });
   }
 
-  function updateCategory(categoryId: string, patch: Partial<{ name: string; description: string | null; sortOrder: number; isActive: boolean; color: string | null; modGroupId: string | null }>) {
+  function updateCategory(categoryId: string, patch: Partial<{ name: string; description: string | null; sortOrder: number; isActive: boolean; color: string | null; modGroupId: string | null; gridCols: number | null; posHidden: boolean; posName: string | null; timeSlotIds: string[] }>) {
     return run(async (tx, rec) => {
       const cat = await tx.category.findUnique({ where: { id: categoryId } });
       if (!cat) throw new ChangeError("Category not found.");
@@ -946,10 +947,12 @@ export function createChangeEngine(db: DB) {
       if (cats.length !== new Set(cells.map((c) => c.categoryId)).size) throw new ChangeError("Category not found.");
       // "Moved" = displayed somewhere else than before (auto-placed buttons that just get pinned don't count).
       const all = await tx.category.findMany({ where: { storeId } });
-      const shown = new Map(place(all.map((c) => ({ ...c, row: c.barRow, col: c.barCol })), 6).map((p) => [p.id, `${p.row}:${p.col}`]));
+      const store = await tx.store.findUnique({ where: { id: storeId } });
+      const barCols = readPosSettings(store?.posSettings).barCols;
+      const shown = new Map(place(all.map((c) => ({ ...c, row: c.barRow, col: c.barCol })), barCols).map((p) => [p.id, `${p.row}:${p.col}`]));
       const moved: string[] = [];
       for (const c of cells) {
-        if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > 6)) throw new ChangeError("Pick a slot in the 6-column bar.");
+        if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > barCols)) throw new ChangeError(`Pick a slot in the ${barCols}-column bar.`);
         const cat = cats.find((x) => x.id === c.categoryId)!;
         if (cat.barRow === c.row && cat.barCol === c.col) continue;
         await rec.update("category", c.categoryId, { barRow: c.row, barCol: c.col });
@@ -964,18 +967,19 @@ export function createChangeEngine(db: DB) {
     return run(async (tx, rec) => {
       const cat = await tx.category.findUnique({ where: { id: categoryId }, include: { items: true, folders: true } });
       if (!cat) throw new ChangeError("Category not found.");
+      const cols = cat.gridCols ?? readPosSettings((await tx.store.findUnique({ where: { id: cat.storeId } }))?.posSettings).gridCols;
       // Where each button is displayed now (per container: main grid or a folder), to name only real moves.
       const top = [
         ...cat.folders.map((f) => ({ id: `folder:${f.id}`, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol })),
         ...cat.items.filter((i) => !i.folderId).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })),
       ];
       const inFolders = cat.folders.flatMap((f) =>
-        place(cat.items.filter((i) => i.folderId === f.id).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })), 6),
+        place(cat.items.filter((i) => i.folderId === f.id).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })), cols),
       );
-      const shown = new Map([...place(top, 6), ...inFolders].map((p) => [p.id, `${p.row}:${p.col}`]));
+      const shown = new Map([...place(top, cols), ...inFolders].map((p) => [p.id, `${p.row}:${p.col}`]));
       const moved: string[] = [];
       for (const c of cells) {
-        if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > 6)) throw new ChangeError("Pick a cell in the 6-column grid.");
+        if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > cols)) throw new ChangeError(`Pick a cell in the ${cols}-column grid.`);
         const row = c.kind === "item" ? cat.items.find((i) => i.id === c.id) : cat.folders.find((f) => f.id === c.id);
         if (!row) throw new ChangeError("That button isn't in this category.");
         if (row.gridRow === c.row && row.gridCol === c.col) continue;
@@ -1046,6 +1050,23 @@ export function createChangeEngine(db: DB) {
         patch.prefixPriceRules !== undefined ? "prefix prices updated" : null,
       ].filter(Boolean);
       return { storeId: g.storeId, summary: `${g.name}: ${parts.join(", ")}`, scope: "all" };
+    });
+  }
+
+  /** Order-screen look & layout settings for the store (merged over what's saved). */
+  function setPosSettings(storeId: string, patch: Partial<PosSettings>) {
+    return run(async (tx, rec) => {
+      const store = await tx.store.findUnique({ where: { id: storeId } });
+      if (!store) throw new ChangeError("Store not found.");
+      const current = readPosSettings(store.posSettings);
+      const next = readPosSettings({ ...current, ...patch });
+      await rec.update("store", storeId, { posSettings: next as unknown as Prisma.InputJsonValue });
+      const LABEL: Record<string, string> = {
+        background: "background", itemColor: "item buttons", categoryColor: "category buttons", folderColor: "folder buttons",
+        modifierColor: "modifier buttons", accentColor: "accent", textSize: "text size", barRows: "category bar rows", barCols: "category bar columns", gridCols: "grid columns",
+      };
+      const changed = Object.keys(patch).filter((k) => (next as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
+      return { storeId, summary: `Order screen settings: ${changed.map((k) => LABEL[k] ?? k).join(", ") || "saved"}`, scope: "none" };
     });
   }
 
@@ -1193,6 +1214,7 @@ export function createChangeEngine(db: DB) {
     setModBarPins,
     setGroupPosSettings,
     moveLink,
+    setPosSettings,
     undo,
     latestUndoable,
     publish,
