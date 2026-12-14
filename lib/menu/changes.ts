@@ -60,13 +60,15 @@ export class ChangeError extends Error {}
 // ---------- Row recorder (before/after snapshots for undo) ----------
 
 const MODELS = [
-  "category",
-  "item",
-  "modifierGroup",
+  "modifierGroup", // before category: Category.modGroupId points at a group
   "modifier",
+  "category",
+  "gridFolder",
+  "item", // after gridFolder: Item.folderId points at a folder
   "itemGroupLink",
   "modifierOverride",
   "linkExtraModifier",
+  "modBarPin",
 ] as const; // parent-first order
 type Model = (typeof MODELS)[number];
 type Row = { id: string } & Record<string, unknown>;
@@ -86,17 +88,28 @@ const delegate = (tx: Tx, m: Model) => (tx as unknown as Record<Model, Delegate>
 
 /** Children removed by ON DELETE CASCADE — captured so undo can restore them. */
 const CHILDREN: Partial<Record<Model, { model: Model; fk: string }[]>> = {
-  category: [{ model: "item", fk: "categoryId" }],
+  category: [
+    { model: "item", fk: "categoryId" },
+    { model: "gridFolder", fk: "categoryId" },
+    { model: "modBarPin", fk: "categoryId" },
+  ],
   item: [{ model: "itemGroupLink", fk: "itemId" }],
   modifierGroup: [
     { model: "modifier", fk: "groupId" },
     { model: "itemGroupLink", fk: "groupId" },
+    { model: "modBarPin", fk: "groupId" },
   ],
   modifier: [{ model: "modifierOverride", fk: "modifierId" }],
   itemGroupLink: [
     { model: "modifierOverride", fk: "linkId" },
     { model: "linkExtraModifier", fk: "linkId" },
   ],
+};
+
+/** Rows whose foreign key is SET NULL when the parent is deleted — captured so undo can restore the link. */
+const NULLED: Partial<Record<Model, { model: Model; fk: string }[]>> = {
+  modifierGroup: [{ model: "category", fk: "modGroupId" }],
+  gridFolder: [{ model: "item", fk: "folderId" }],
 };
 
 const key = (m: Model, id: string) => `${m}:${id}`;
@@ -115,6 +128,10 @@ class Recorder {
 
   private async captureTree(model: Model, id: string) {
     await this.touch(model, id);
+    for (const n of NULLED[model] ?? []) {
+      const rows = await delegate(this.tx, n.model).findMany({ where: { [n.fk]: id } });
+      for (const r of rows) if (!this.before.has(key(n.model, r.id))) this.before.set(key(n.model, r.id), { model: n.model, id: r.id, row: r });
+    }
     for (const child of CHILDREN[model] ?? []) {
       const rows = await delegate(this.tx, child.model).findMany({ where: { [child.fk]: id } });
       for (const r of rows) {

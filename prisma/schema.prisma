@@ -18,6 +18,8 @@ model Store {
   groups     ModifierGroup[]
   versions   MenuVersion[]
   changes    ChangeLog[]
+  pins       ModBarPin[]
+  orders     Order[]
   createdAt  DateTime        @default(now())
 }
 
@@ -30,6 +32,15 @@ model Category {
   sortOrder   Int     @default(0)
   isActive    Boolean @default(true)
   items       Item[]
+  // POS layout (order screen). Null = auto-placed.
+  color       String? // hex, e.g. "#93d6cf"
+  barRow      Int? // 1–3 in the category bar
+  barCol      Int? // 1–6 in the category bar
+  // "Mods" category: its grid shows this modifier group's modifiers as buttons (like the old POS "Sand Mods").
+  modGroupId  String?
+  modGroup    ModifierGroup? @relation("CategoryModGroup", fields: [modGroupId], references: [id], onDelete: SetNull)
+  folders     GridFolder[]
+  pins        ModBarPin[]
 
   @@index([storeId])
 }
@@ -46,6 +57,27 @@ model Item {
   imageUrl    String?
   sortOrder   Int             @default(0)
   groupLinks  ItemGroupLink[]
+  // POS layout. Null position = auto-placed.
+  gridRow     Int?
+  gridCol     Int? // 1–6
+  color       String? // button color override
+  folderId    String?
+  folder      GridFolder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId])
+}
+
+/// A folder button on the order screen's item grid (e.g. "Cheesesteaks ▸"). Layout only — never on the customer menu.
+model GridFolder {
+  id         String   @id @default(cuid())
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name       String
+  color      String?
+  gridRow    Int?
+  gridCol    Int?
+  sortOrder  Int      @default(0)
+  items      Item[]
 
   @@index([categoryId])
 }
@@ -59,6 +91,26 @@ model ModifierGroup {
   maxSelect Int? // null = no limit
   modifiers Modifier[]
   links     ItemGroupLink[]
+  // Order screen: library grouping and prefixes ("No", "Lite", "Extra", "Side", "1/2", "1/4").
+  type             String? // e.g. "sandwich", "pizza", "salad", "sauce", "breakfast"
+  allowedPrefixes  String[] @default([])
+  prefixPriceRules Json? // { "Extra": "full", "1/2": "half", ... } — see lib/order/prefixes.ts
+  pins             ModBarPin[]
+  modCategories    Category[] @relation("CategoryModGroup")
+
+  @@index([storeId])
+}
+
+/// Modifier groups pinned to the order screen's Mod Bar. categoryId null = pinned for every category.
+model ModBarPin {
+  id         String        @id @default(cuid())
+  storeId    String
+  store      Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  categoryId String?
+  category   Category?     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  groupId    String
+  group      ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sortOrder  Int           @default(0)
 
   @@index([storeId])
 }
@@ -118,6 +170,48 @@ model LinkExtraModifier {
   sortOrder  Int           @default(0)
 
   @@index([linkId])
+}
+
+// ---------- Orders (order screen). Names and prices are snapshots, so later menu edits don't change past orders. ----------
+
+model Order {
+  id         String      @id @default(cuid())
+  storeId    String
+  store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  number     Int
+  totalCents Int
+  createdAt  DateTime    @default(now())
+  lines      OrderLine[]
+
+  @@unique([storeId, number])
+}
+
+model OrderLine {
+  id             String              @id @default(cuid())
+  orderId        String
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId         String? // not a foreign key: the item may be edited or deleted later
+  name           String
+  qty            Int                 @default(1)
+  unitPriceCents Int
+  sortOrder      Int                 @default(0)
+  modifiers      OrderLineModifier[]
+}
+
+model OrderLineModifier {
+  id              String    @id @default(cuid())
+  lineId          String
+  line            OrderLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  kind            String // "modifier" | "divider" (the $0 "1/2" / "1/4" heading)
+  modifierId      String? // shared modifier, if any (not a foreign key)
+  extraId         String? // item-only modifier, if any
+  groupId         String?
+  name            String
+  prefix          String? // "No" | "Lite" | "Extra" | "Side" | "1/2" | "1/4"
+  priceCents      Int       @default(0)
+  source          String    @default("attached") // "attached" (item's own group) | "library" (applied from another group)
+  parentDividerId String? // id of the divider row this modifier sits under
+  sortOrder       Int       @default(0)
 }
 
 model ChangeLog {
