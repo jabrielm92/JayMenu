@@ -20,7 +20,24 @@ model Store {
   changes    ChangeLog[]
   pins       ModBarPin[]
   orders     Order[]
+  timeSlots  PosTimeSlot[]
+  /// Order-screen look & layout settings (theme colors, bar size, text size) — see lib/order/settings.ts
+  posSettings Json?
   createdAt  DateTime        @default(now())
+}
+
+/// A named window of time (e.g. "Breakfast", Mon–Fri 06:00–11:00) controlling when things show on the order screen.
+model PosTimeSlot {
+  id        String @id @default(cuid())
+  storeId   String
+  store     Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  name      String
+  days      Int[] // 0 = Sunday … 6 = Saturday
+  start     String // "HH:MM"
+  end       String // "HH:MM" (may be earlier than start = runs past midnight)
+  sortOrder Int    @default(0)
+
+  @@index([storeId])
 }
 
 model Category {
@@ -41,6 +58,12 @@ model Category {
   modGroup    ModifierGroup? @relation("CategoryModGroup", fields: [modGroupId], references: [id], onDelete: SetNull)
   folders     GridFolder[]
   pins        ModBarPin[]
+  shortcuts   GridShortcut[]
+  // Order-screen visibility & look (independent of the customer menu)
+  posHidden   Boolean  @default(false)
+  posName     String? // short button label
+  gridCols    Int? // item grid columns (4–8); null = store default
+  timeSlotIds String[] @default([]) // empty = always
 
   @@index([storeId])
 }
@@ -63,6 +86,11 @@ model Item {
   color       String? // button color override
   folderId    String?
   folder      GridFolder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  shortcuts   GridShortcut[]
+  posHidden   Boolean         @default(false)
+  posName     String?
+  posPopup    String          @default("required") // "always" | "required" | "never"
+  timeSlotIds String[]        @default([])
 
   @@index([categoryId])
 }
@@ -78,8 +106,31 @@ model GridFolder {
   gridCol    Int?
   sortOrder  Int      @default(0)
   items      Item[]
+  shortcuts   GridShortcut[]
+  posHidden   Boolean  @default(false)
+  timeSlotIds String[] @default([])
 
   @@index([categoryId])
+}
+
+/// An extra button for an existing item on another category's grid (same item, not a copy).
+model GridShortcut {
+  id          String      @id @default(cuid())
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  folderId    String?
+  folder      GridFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  itemId      String
+  item        Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  gridRow     Int?
+  gridCol     Int?
+  color       String?
+  sortOrder   Int         @default(0)
+  posHidden   Boolean     @default(false)
+  timeSlotIds String[]    @default([])
+
+  @@index([categoryId])
+  @@index([itemId])
 }
 
 model ModifierGroup {
@@ -97,6 +148,9 @@ model ModifierGroup {
   prefixPriceRules Json? // { "Extra": "full", "1/2": "half", ... } — see lib/order/prefixes.ts
   pins             ModBarPin[]
   modCategories    Category[] @relation("CategoryModGroup")
+  posHidden        Boolean    @default(false) // hidden from the order screen's Modifier Library
+  posColor         String? // default button color for its modifiers on the order screen
+  timeSlotIds      String[]   @default([])
 
   @@index([storeId])
 }
@@ -111,6 +165,7 @@ model ModBarPin {
   groupId    String
   group      ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   sortOrder  Int           @default(0)
+  timeSlotIds String[]     @default([])
 
   @@index([storeId])
 }
@@ -124,6 +179,9 @@ model Modifier {
   inStock    Boolean            @default(true) // global
   sortOrder  Int                @default(0)
   overrides  ModifierOverride[]
+  posHidden  Boolean            @default(false) // hidden on the order screen (everywhere)
+  posName    String?
+  posColor   String?
 
   @@index([groupId])
 }
@@ -141,6 +199,7 @@ model ItemGroupLink {
   maxOverrideSet Boolean             @default(false) // true when override explicitly sets max (incl. "no limit")
   modOverrides   ModifierOverride[]
   extras         LinkExtraModifier[]
+  posHidden      Boolean             @default(false) // not shown in this item's order-screen pop-up
 
   @@unique([itemId, groupId])
   @@index([groupId])
@@ -210,7 +269,8 @@ model OrderLineModifier {
   prefix          String? // "No" | "Lite" | "Extra" | "Side" | "1/2" | "1/4"
   priceCents      Int       @default(0)
   source          String    @default("attached") // "attached" (item's own group) | "library" (applied from another group)
-  parentDividerId String? // id of the divider row this modifier sits under
+  parentDividerId String? // id of the divider row this modifier sits under (older orders)
+  part            Int? // which half (1–2) or quarter (1–4) for a "1/2" / "1/4" topping
   sortOrder       Int       @default(0)
 }
 

@@ -61,11 +61,14 @@ export class ChangeError extends Error {}
 // ---------- Row recorder (before/after snapshots for undo) ----------
 
 const MODELS = [
+  "store", // order-screen settings live on the store row
+  "posTimeSlot",
   "modifierGroup", // before category: Category.modGroupId points at a group
   "modifier",
   "category",
   "gridFolder",
   "item", // after gridFolder: Item.folderId points at a folder
+  "gridShortcut", // after item and gridFolder
   "itemGroupLink",
   "modifierOverride",
   "linkExtraModifier",
@@ -93,8 +96,12 @@ const CHILDREN: Partial<Record<Model, { model: Model; fk: string }[]>> = {
     { model: "item", fk: "categoryId" },
     { model: "gridFolder", fk: "categoryId" },
     { model: "modBarPin", fk: "categoryId" },
+    { model: "gridShortcut", fk: "categoryId" },
   ],
-  item: [{ model: "itemGroupLink", fk: "itemId" }],
+  item: [
+    { model: "itemGroupLink", fk: "itemId" },
+    { model: "gridShortcut", fk: "itemId" },
+  ],
   modifierGroup: [
     { model: "modifier", fk: "groupId" },
     { model: "itemGroupLink", fk: "groupId" },
@@ -110,13 +117,16 @@ const CHILDREN: Partial<Record<Model, { model: Model; fk: string }[]>> = {
 /** Rows whose foreign key is SET NULL when the parent is deleted — captured so undo can restore the link. */
 const NULLED: Partial<Record<Model, { model: Model; fk: string }[]>> = {
   modifierGroup: [{ model: "category", fk: "modGroupId" }],
-  gridFolder: [{ model: "item", fk: "folderId" }],
+  gridFolder: [
+    { model: "item", fk: "folderId" },
+    { model: "gridShortcut", fk: "folderId" },
+  ],
 };
 
 const key = (m: Model, id: string) => `${m}:${id}`;
 
 /** JSON columns: a stored null must be written back as Prisma.DbNull when undo restores a row. */
-const JSON_FIELDS: Partial<Record<Model, string[]>> = { modifierGroup: ["prefixPriceRules"] };
+const JSON_FIELDS: Partial<Record<Model, string[]>> = { modifierGroup: ["prefixPriceRules"], store: ["posSettings"] };
 function restorable(m: Model, row: Row): Data {
   const out: Data = { ...row };
   for (const f of JSON_FIELDS[m] ?? []) if (out[f] === null) out[f] = Prisma.DbNull;
