@@ -101,9 +101,10 @@ export function ItemPanel({ storeId, item, templates, onClose }: { storeId: stri
             </div>
           </div>
           {item.groups.length === 0 && <p className="text-sm text-muted-foreground">No modifier groups linked yet.</p>}
-          {item.groups.map((g) => {
+          {item.groups.length > 1 && <p className="text-xs text-muted-foreground">This order is also the order on the order screen&apos;s pop-up — use ⋯ → Move up / down.</p>}
+          {item.groups.map((g, i) => {
             const template = templates.find((t) => t.id === g.groupId);
-            return template ? <GroupCard key={g.linkId} item={item} group={g} template={template} /> : null;
+            return template ? <GroupCard key={g.linkId} item={item} group={g} template={template} first={i === 0} last={i === item.groups.length - 1} /> : null;
           })}
         </section>
       </div>

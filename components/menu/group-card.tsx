@@ -1,10 +1,11 @@
 "use client";
 
-import { CopyIcon, GitCompareIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, GitCompareIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
 import { useState } from "react";
 import {
   deleteExtraAction,
   detachGroupAction,
+  moveLinkAction,
   resetOverridesAction,
   unlinkGroupAction,
   updateExtraAction,
@@ -34,7 +35,7 @@ export function SharedBadge({ group }: { group: ResolvedGroup }) {
   );
 }
 
-export function GroupCard({ item, group, template }: { item: ResolvedItem; group: ResolvedGroup; template: TemplateSummary }) {
+export function GroupCard({ item, group, template, first, last }: { item: ResolvedItem; group: ResolvedGroup; template: TemplateSummary; first?: boolean; last?: boolean }) {
   const edits = useGroupEdits(template, item.id);
   const { run, confirm } = edits;
   const copy = useCopy(template);
@@ -66,6 +67,13 @@ export function GroupCard({ item, group, template }: { item: ResolvedItem; group
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem disabled={first} onClick={() => run(() => moveLinkAction({ linkId: group.linkId, direction: "up" }))}>
+              <ArrowUpIcon /> Move up
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={last} onClick={() => run(() => moveLinkAction({ linkId: group.linkId, direction: "down" }))}>
+              <ArrowDownIcon /> Move down
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCompareOpen(true)}>
               <GitCompareIcon /> Compare with shared
             </DropdownMenuItem>

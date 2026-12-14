@@ -7,6 +7,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/guard";
 import { changes, type ChangeResult, type Conflict, type PublishResult } from "@/lib/menu/changes";
+import { PREFIXES, PRICE_RULES } from "@/lib/order/prefixes";
 
 const id = z.string().min(1).max(64);
 const cents = z.number().int().min(-1_000_000).max(10_000_000);
@@ -19,6 +20,7 @@ const scope = z.discriminatedUnion("type", [
   z.object({ type: z.literal("all") }),
 ]);
 const setOpts = z.object({ resetConflicts: z.boolean().optional() }).optional();
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i, "Use a color like #93d6cf");
 
 type Fail = { ok: false; error: string };
 
@@ -198,6 +200,8 @@ const itemPatch = z.object({
   imageUrl: z.union([z.url().max(2000), z.null()]).optional(),
   sortOrder: z.number().int().optional(),
   categoryId: id.optional(),
+  color: hex.nullable().optional(),
+  folderId: id.nullable().optional(),
 });
 
 export async function createItemAction(input: unknown) {
@@ -222,7 +226,14 @@ export async function updateCategoryAction(input: unknown) {
   return act(
     z.object({
       categoryId: id,
-      patch: z.object({ name: name.optional(), description: z.string().trim().max(1000).nullable().optional(), isActive: z.boolean().optional(), sortOrder: z.number().int().optional() }),
+      patch: z.object({
+        name: name.optional(),
+        description: z.string().trim().max(1000).nullable().optional(),
+        isActive: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+        color: hex.nullable().optional(),
+        modGroupId: id.nullable().optional(),
+      }),
     }),
     input,
     (d) => changes().updateCategory(d.categoryId, d.patch),
@@ -248,4 +259,61 @@ export async function publishAction(input: unknown): Promise<PublishResult> {
   const result = await changes().publish(parsed.data.storeId, parsed.data.note);
   if (result.ok) refresh();
   return result;
+}
+
+// ----- Order-screen (POS) layout -----
+
+const pos = z.number().int().min(1).max(99).nullable();
+
+export async function setBarPositionsAction(input: unknown) {
+  return act(z.object({ storeId: id, cells: z.array(z.object({ categoryId: id, row: pos, col: pos })).min(1).max(50) }), input, (d) =>
+    changes().setBarPositions(d.storeId, d.cells),
+  );
+}
+
+export async function setGridPositionsAction(input: unknown) {
+  return act(
+    z.object({ categoryId: id, cells: z.array(z.object({ kind: z.enum(["item", "folder"]), id, row: pos, col: pos })).min(1).max(200) }),
+    input,
+    (d) => changes().setGridPositions(d.categoryId, d.cells),
+  );
+}
+
+export async function createFolderAction(input: unknown) {
+  return act(z.object({ categoryId: id, name }), input, (d) => changes().createFolder(d.categoryId, d.name));
+}
+
+export async function updateFolderAction(input: unknown) {
+  return act(z.object({ folderId: id, patch: z.object({ name: name.optional(), color: hex.nullable().optional() }) }), input, (d) =>
+    changes().updateFolder(d.folderId, d.patch),
+  );
+}
+
+export async function deleteFolderAction(input: unknown) {
+  return act(z.object({ folderId: id }), input, (d) => changes().deleteFolder(d.folderId));
+}
+
+export async function setModBarPinsAction(input: unknown) {
+  return act(z.object({ storeId: id, categoryId: id.nullable(), groupIds: z.array(id).max(30) }), input, (d) =>
+    changes().setModBarPins(d.storeId, d.categoryId, d.groupIds),
+  );
+}
+
+export async function setGroupPosSettingsAction(input: unknown) {
+  return act(
+    z.object({
+      groupId: id,
+      patch: z.object({
+        type: z.string().trim().max(40).nullable().optional(),
+        allowedPrefixes: z.array(z.enum(PREFIXES)).max(6).optional(),
+        prefixPriceRules: z.partialRecord(z.enum(PREFIXES), z.enum(PRICE_RULES)).nullable().optional(),
+      }),
+    }),
+    input,
+    (d) => changes().setGroupPosSettings(d.groupId, d.patch),
+  );
+}
+
+export async function moveLinkAction(input: unknown) {
+  return act(z.object({ linkId: id, direction: z.enum(["up", "down"]) }), input, (d) => changes().moveLink(d.linkId, d.direction));
 }

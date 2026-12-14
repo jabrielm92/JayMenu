@@ -9,8 +9,9 @@
  * Undo replays a ChangeLog's `before` snapshot and deletes rows the change created.
  */
 import { getPrisma, type DB } from "@/lib/db";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { formatCents } from "@/lib/money";
+import { place } from "./layout";
 import { loadRawSnapshot, loadStoreInput } from "./load";
 import { resolveGroup, resolveMenu, toPublicMenu, type GroupField, type ModifierField } from "./resolve";
 
@@ -113,6 +114,14 @@ const NULLED: Partial<Record<Model, { model: Model; fk: string }[]>> = {
 };
 
 const key = (m: Model, id: string) => `${m}:${id}`;
+
+/** JSON columns: a stored null must be written back as Prisma.DbNull when undo restores a row. */
+const JSON_FIELDS: Partial<Record<Model, string[]>> = { modifierGroup: ["prefixPriceRules"] };
+function restorable(m: Model, row: Row): Data {
+  const out: Data = { ...row };
+  for (const f of JSON_FIELDS[m] ?? []) if (out[f] === null) out[f] = Prisma.DbNull;
+  return out;
+}
 
 class Recorder {
   private before = new Map<string, { model: Model; id: string; row: Row | null }>();
@@ -855,6 +864,8 @@ export function createChangeEngine(db: DB) {
     imageUrl: string | null;
     sortOrder: number;
     categoryId: string;
+    color: string | null;
+    folderId: string | null;
   };
 
   function createItem(categoryId: string, data: Pick<ItemData, "name" | "priceCents"> & Partial<ItemData>) {
@@ -882,6 +893,8 @@ export function createChangeEngine(db: DB) {
       if (patch.imageUrl !== undefined && patch.imageUrl !== item.imageUrl) parts.push("image updated");
       if (patch.sortOrder !== undefined && patch.sortOrder !== item.sortOrder) parts.push(`position → ${patch.sortOrder}`);
       if (patch.categoryId !== undefined && patch.categoryId !== item.categoryId) parts.push("moved category");
+      if (patch.color !== undefined && patch.color !== item.color) parts.push(patch.color ? `button color → ${patch.color}` : "button color reset");
+      if (patch.folderId !== undefined && patch.folderId !== item.folderId) parts.push(patch.folderId ? "moved into a folder" : "moved out of its folder");
       return { storeId: item.category.storeId, summary: `${item.name}: ${parts.join(", ") || "updated"}`, scope: "none" };
     });
   }
@@ -904,13 +917,139 @@ export function createChangeEngine(db: DB) {
     });
   }
 
-  function updateCategory(categoryId: string, patch: Partial<{ name: string; description: string | null; sortOrder: number; isActive: boolean }>) {
+  function updateCategory(categoryId: string, patch: Partial<{ name: string; description: string | null; sortOrder: number; isActive: boolean; color: string | null; modGroupId: string | null }>) {
     return run(async (tx, rec) => {
       const cat = await tx.category.findUnique({ where: { id: categoryId } });
       if (!cat) throw new ChangeError("Category not found.");
       if (patch.name !== undefined && !patch.name.trim()) throw new ChangeError("Name is required.");
       await rec.update("category", categoryId, patch);
       return { storeId: cat.storeId, summary: `Category "${cat.name}" updated`, scope: "none" };
+    });
+  }
+
+  // ----- Order-screen (POS) layout -----
+
+  /** Place categories on the category bar (one change). Moving onto a used slot is a swap — send both. */
+  function setBarPositions(storeId: string, cells: { categoryId: string; row: number | null; col: number | null }[]) {
+    return run(async (tx, rec) => {
+      const cats = await tx.category.findMany({ where: { storeId, id: { in: cells.map((c) => c.categoryId) } } });
+      if (cats.length !== new Set(cells.map((c) => c.categoryId)).size) throw new ChangeError("Category not found.");
+      // "Moved" = displayed somewhere else than before (auto-placed buttons that just get pinned don't count).
+      const all = await tx.category.findMany({ where: { storeId } });
+      const shown = new Map(place(all.map((c) => ({ ...c, row: c.barRow, col: c.barCol })), 6).map((p) => [p.id, `${p.row}:${p.col}`]));
+      const moved: string[] = [];
+      for (const c of cells) {
+        if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > 6)) throw new ChangeError("Pick a slot in the 6-column bar.");
+        const cat = cats.find((x) => x.id === c.categoryId)!;
+        if (cat.barRow === c.row && cat.barCol === c.col) continue;
+        await rec.update("category", c.categoryId, { barRow: c.row, barCol: c.col });
+        if (c.row === null || shown.get(cat.id) !== `${c.row}:${c.col}`) moved.push(cat.name);
+      }
+      return { storeId, summary: `Category bar: ${moved.length ? `moved ${nameList(moved, "categories")}` : "layout saved"}`, scope: "none" };
+    });
+  }
+
+  /** Place items / folders on a category's item grid (one change). Moving onto a used cell is a swap — send both. */
+  function setGridPositions(categoryId: string, cells: { kind: "item" | "folder"; id: string; row: number | null; col: number | null }[]) {
+    return run(async (tx, rec) => {
+      const cat = await tx.category.findUnique({ where: { id: categoryId }, include: { items: true, folders: true } });
+      if (!cat) throw new ChangeError("Category not found.");
+      // Where each button is displayed now (per container: main grid or a folder), to name only real moves.
+      const top = [
+        ...cat.folders.map((f) => ({ id: `folder:${f.id}`, name: f.name, sortOrder: f.sortOrder - 1000, row: f.gridRow, col: f.gridCol })),
+        ...cat.items.filter((i) => !i.folderId).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })),
+      ];
+      const inFolders = cat.folders.flatMap((f) =>
+        place(cat.items.filter((i) => i.folderId === f.id).map((i) => ({ id: `item:${i.id}`, name: i.name, sortOrder: i.sortOrder, row: i.gridRow, col: i.gridCol })), 6),
+      );
+      const shown = new Map([...place(top, 6), ...inFolders].map((p) => [p.id, `${p.row}:${p.col}`]));
+      const moved: string[] = [];
+      for (const c of cells) {
+        if (c.row !== null && (c.row < 1 || c.col === null || c.col < 1 || c.col > 6)) throw new ChangeError("Pick a cell in the 6-column grid.");
+        const row = c.kind === "item" ? cat.items.find((i) => i.id === c.id) : cat.folders.find((f) => f.id === c.id);
+        if (!row) throw new ChangeError("That button isn't in this category.");
+        if (row.gridRow === c.row && row.gridCol === c.col) continue;
+        await rec.update(c.kind === "item" ? "item" : "gridFolder", c.id, { gridRow: c.row, gridCol: c.col });
+        if (c.row === null || shown.get(`${c.kind}:${c.id}`) !== `${c.row}:${c.col}`) moved.push(row.name);
+      }
+      return { storeId: cat.storeId, summary: `${cat.name} grid: ${moved.length ? `moved ${nameList(moved, "buttons")}` : "layout saved"}`, scope: "none" };
+    });
+  }
+
+  function createFolder(categoryId: string, name: string) {
+    return run(async (tx, rec) => {
+      const cat = await tx.category.findUnique({ where: { id: categoryId }, include: { folders: true } });
+      if (!cat) throw new ChangeError("Category not found.");
+      if (!name.trim()) throw new ChangeError("Name is required.");
+      await rec.create("gridFolder", { categoryId, name: name.trim(), sortOrder: await nextSortOrder(cat.folders) });
+      return { storeId: cat.storeId, summary: `${cat.name}: added folder "${name.trim()}"`, scope: "none" };
+    });
+  }
+
+  function updateFolder(folderId: string, patch: Partial<{ name: string; color: string | null }>) {
+    return run(async (tx, rec) => {
+      const f = await tx.gridFolder.findUnique({ where: { id: folderId }, include: { category: true } });
+      if (!f) throw new ChangeError("Folder not found.");
+      if (patch.name !== undefined && !patch.name.trim()) throw new ChangeError("Name is required.");
+      await rec.update("gridFolder", folderId, patch);
+      return { storeId: f.category.storeId, summary: `Folder "${f.name}" ${patch.name && patch.name !== f.name ? `renamed to "${patch.name}"` : "updated"}`, scope: "none" };
+    });
+  }
+
+  /** Delete a folder; its items move back to the category's main grid. */
+  function deleteFolder(folderId: string) {
+    return run(async (tx, rec) => {
+      const f = await tx.gridFolder.findUnique({ where: { id: folderId }, include: { category: true } });
+      if (!f) throw new ChangeError("Folder not found.");
+      await rec.delete("gridFolder", folderId);
+      return { storeId: f.category.storeId, summary: `Deleted folder "${f.name}" (its items moved to ${f.category.name})`, scope: "none" };
+    });
+  }
+
+  /** Replace the Mod Bar pins for a category (categoryId null = pinned everywhere), in order. */
+  function setModBarPins(storeId: string, categoryId: string | null, groupIds: string[]) {
+    return run(async (tx, rec) => {
+      const cat = categoryId ? await tx.category.findUnique({ where: { id: categoryId } }) : null;
+      if (categoryId && (!cat || cat.storeId !== storeId)) throw new ChangeError("Category not found.");
+      const ids = [...new Set(groupIds)];
+      const groups = await tx.modifierGroup.findMany({ where: { storeId, id: { in: ids } } });
+      if (groups.length !== ids.length) throw new ChangeError("Modifier group not found.");
+      for (const old of await tx.modBarPin.findMany({ where: { storeId, categoryId } })) await rec.delete("modBarPin", old.id);
+      for (const [i, groupId] of ids.entries()) await rec.create("modBarPin", { storeId, categoryId, groupId, sortOrder: i });
+      const list = ids.map((id) => groups.find((g) => g.id === id)!.name).join(", ") || "none";
+      return { storeId, summary: `Mod Bar for ${cat ? cat.name : "every category"}: ${list}`, scope: "none" };
+    });
+  }
+
+  /** Order-screen settings for a modifier group: type tag, allowed prefixes, prefix price rules. Always shared. */
+  function setGroupPosSettings(groupId: string, patch: Partial<{ type: string | null; allowedPrefixes: string[]; prefixPriceRules: Record<string, string> | null }>) {
+    return run(async (tx, rec) => {
+      const g = await storeIdForGroup(tx, groupId);
+      const data: Data = {};
+      if (patch.type !== undefined) data.type = patch.type?.trim().toLowerCase() || null;
+      if (patch.allowedPrefixes !== undefined) data.allowedPrefixes = [...new Set(patch.allowedPrefixes)];
+      if (patch.prefixPriceRules !== undefined) data.prefixPriceRules = patch.prefixPriceRules && Object.keys(patch.prefixPriceRules).length ? patch.prefixPriceRules : Prisma.DbNull;
+      await rec.update("modifierGroup", groupId, data);
+      const parts = [
+        patch.type !== undefined ? `type → ${data.type ?? "none"}` : null,
+        patch.allowedPrefixes !== undefined ? `prefixes → ${patch.allowedPrefixes.join(", ") || "none"}` : null,
+        patch.prefixPriceRules !== undefined ? "prefix prices updated" : null,
+      ].filter(Boolean);
+      return { storeId: g.storeId, summary: `${g.name}: ${parts.join(", ")}`, scope: "all" };
+    });
+  }
+
+  /** Move a modifier group up or down in an item's list (the order it appears in the pop-up). */
+  function moveLink(linkId: string, direction: "up" | "down") {
+    return run(async (tx, rec) => {
+      const l = await getLink(tx, linkId);
+      const links = await tx.itemGroupLink.findMany({ where: { itemId: l.itemId }, include: { group: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
+      const i = links.findIndex((x) => x.id === linkId);
+      const j = direction === "up" ? i - 1 : i + 1;
+      if (j < 0 || j >= links.length) throw new ChangeError(`${l.group.name} is already ${direction === "up" ? "first" : "last"}.`);
+      [links[i], links[j]] = [links[j], links[i]];
+      for (const [k, x] of links.entries()) if (x.sortOrder !== k) await rec.update("itemGroupLink", x.id, { sortOrder: k });
+      return { storeId: l.group.storeId, summary: `${l.item.name}: moved ${l.group.name} ${direction}`, scope: "item" };
     });
   }
 
@@ -950,7 +1089,7 @@ export function createChangeEngine(db: DB) {
         // 2. Restore every pre-change row (parents first).
         for (const m of MODELS) {
           for (const row of before[m] ?? []) {
-            await delegate(tx, m).upsert({ where: { id: row.id }, create: row, update: row });
+            await delegate(tx, m).upsert({ where: { id: row.id }, create: restorable(m, row), update: restorable(m, row) });
           }
         }
         await tx.changeLog.update({ where: { id: log.id }, data: { undone: true } });
@@ -1036,6 +1175,14 @@ export function createChangeEngine(db: DB) {
     createCategory,
     updateCategory,
     deleteCategory,
+    setBarPositions,
+    setGridPositions,
+    createFolder,
+    updateFolder,
+    deleteFolder,
+    setModBarPins,
+    setGroupPosSettings,
+    moveLink,
     undo,
     latestUndoable,
     publish,

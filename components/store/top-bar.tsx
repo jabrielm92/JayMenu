@@ -41,6 +41,9 @@ export async function TopBar({ params }: { params: Promise<{ storeId: string }> 
           )}
         </Link>
         <UndoButton latest={store.latest} />
+        <Link href={`/order/${storeId}`} className="hidden rounded-lg border border-foreground/80 bg-foreground/5 px-2.5 py-1 text-sm font-medium hover:bg-muted md:inline-block">
+          Order screen
+        </Link>
         <Link href={`${base}/preview`} aria-label="Preview" className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
           <EyeIcon className="size-4 sm:hidden" />
           <span className="hidden sm:inline">Preview</span>

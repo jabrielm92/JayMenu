@@ -8,6 +8,7 @@ import { AddOptionForm } from "@/components/menu/add-option-form";
 import { MinMaxEdit } from "@/components/menu/min-max-edit";
 import { OptionRow } from "@/components/menu/option-row";
 import { useCopy } from "@/components/menu/use-copy";
+import { PosSettings } from "./pos-settings";
 import { useGroupEdits } from "@/components/menu/use-group-edits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,8 @@ export function TemplateEditor({ storeId, template, onClose }: { storeId: string
             </div>
           </div>
         </section>
+
+        <PosSettings template={template} />
 
         <section>
           <h3 className="mb-2 font-semibold">

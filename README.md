@@ -73,6 +73,24 @@ There is no login: anyone with the URL can view and edit the menu. To require a 
 | `NEXTAUTH_URL` | your public URL |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | the admin login |
 
+## Order screen (POS view)
+
+Open **`/order`** (or **Order screen** in the editor's top bar). Built for a landscape tablet (works from 1024px wide), modeled on an old in-store POS layout:
+
+- **Ticket** (left): item lines with modifier rows indented underneath. Modifiers always apply to the **selected** line (the last one added, or tap a line). Tap a selected line or a modifier for Edit mods / quantity / Remove.
+- **Item grid**: 6 columns, saved positions with gaps allowed, and **folders** ("Cheesesteaks ▸").
+- **Mod Bar** (always visible): prefixes **No · Lite · Extra · Side · 1/2 · 1/4** (armed for the next modifier tap, e.g. Lite → Mayo = "Lite Mayo"), the modifier groups pinned for the category, and **All Mods** — the searchable Modifier Library, so *any* modifier group can be applied from *any* category (saved as `source: "library"`).
+- **Category bar** (always visible): 3×6, fixed positions and colors. A "mods" category (e.g. **Sandwich Mods**) shows a modifier group's modifiers as buttons.
+- **Required pop-up**: adding an item with required modifier groups opens a pop-up that can't be closed until every minimum is met ("You must make N selections").
+- **1/2 and 1/4** toppings are grouped under a $0 "1/2 with" line; prefix prices follow each group's rules (defaults: No/Lite $0, Extra/Side full, 1/2 half, 1/4 quarter).
+- **Save order** stores the ticket (names and prices are snapshots); **Orders** shows recent ones.
+
+The order screen uses the **draft** menu and the resolver, so per-item modifier-group changes apply there too, and editor changes show up immediately.
+
+## POS Layout (editor)
+
+**POS Layout** tab: category bar positions and colors, each category's item grid (move / swap, gaps, colors, folders), "mods" categories, and Mod Bar pins (per category and for every category). Each modifier group's page has an **Order screen** section for its type tag (groups the Modifier Library), allowed prefixes and prefix prices. An item's modifier-group order (⋯ → Move up / down) is the order in its pop-up. All of these are normal changes: logged, undoable, and kept on Publish.
+
 ## Public API
 
 `GET /api/public/stores/{storeId}/menu` returns the latest **published** menu (no auth). Draft edits never appear here until you Publish. The demo store id is `big-demo-diner`.

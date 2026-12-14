@@ -24,9 +24,13 @@ export function GroupLibrary({ data }: { data: EditorData }) {
   // Selection comes from the URL (?group=…) so links always open the clicked modifier group.
   const selectedId = useSearchParams().get("group");
   const [search, setSearch] = useState("");
+  const [type, setType] = useState<string | null>(null);
+  const types = [...new Set(templates.map((t) => t.type ?? "untagged"))].sort();
   const [creating, setCreating] = useState(false);
   const q = search.trim().toLowerCase();
-  const list = q ? templates.filter((t) => t.name.toLowerCase().includes(q) || t.modifiers.some((m) => m.name.toLowerCase().includes(q))) : templates;
+  const list = templates
+    .filter((t) => !type || (t.type ?? "untagged") === type)
+    .filter((t) => !q || t.name.toLowerCase().includes(q) || t.modifiers.some((m) => m.name.toLowerCase().includes(q)));
   const selected = templates.find((t) => t.id === selectedId) ?? null;
   const select = (id: string | null) => syncUrl(id);
 
@@ -43,6 +47,18 @@ export function GroupLibrary({ data }: { data: EditorData }) {
             <PlusIcon /> <span className="hidden sm:inline">New modifier group</span><span className="sm:hidden">New</span>
           </Button>
         </div>
+        <div className="flex gap-1.5 overflow-x-auto border-b px-3 py-2 [scrollbar-width:none]">
+          {[null, ...types].map((t) => (
+            <button
+              key={t ?? "all"}
+              type="button"
+              onClick={() => setType(t)}
+              className={cn("shrink-0 rounded-full border px-2.5 py-0.5 text-xs capitalize", type === t ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground")}
+            >
+              {t ?? "All types"}
+            </button>
+          ))}
+        </div>
         <ul className="flex-1 divide-y overflow-y-auto">
           {list.map((t) => (
             <li key={t.id}>
@@ -54,6 +70,7 @@ export function GroupLibrary({ data }: { data: EditorData }) {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{t.name}</div>
                   <div className="text-xs text-muted-foreground">
+                    {t.type && <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 capitalize">{t.type}</span>}
                     Min {t.minSelect} · Max {t.maxSelect ?? "∞"} · {t.modifiers.length} modifier{t.modifiers.length === 1 ? "" : "s"}
                   </div>
                 </div>

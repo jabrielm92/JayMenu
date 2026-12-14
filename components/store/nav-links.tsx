@@ -13,6 +13,9 @@ const LINKS = [
   { href: "/modifiers", label: "Modifiers", icon: SlidersHorizontalIcon },
 ];
 
+/** Extra desktop/tablet tab (the bottom tab bar on phones keeps Foodhub's four sections). */
+const DESKTOP_EXTRA = [{ href: "/layout", label: "POS Layout" }];
+
 /** `/stores/{id}` from the current path. */
 function useStoreBase() {
   const parts = usePathname().split("/");
@@ -24,7 +27,7 @@ export function NavLinks() {
   const { path, base } = useStoreBase();
   return (
     <nav className="hidden gap-1 md:flex">
-      {LINKS.map((l) => (
+      {[...LINKS, ...DESKTOP_EXTRA].map((l) => (
         <Link
           key={l.href}
           href={base + l.href}

@@ -380,3 +380,63 @@ describe("copy a modifier into other modifier groups", () => {
     expect(await dump()).toEqual(s0);
   });
 });
+
+describe("order-screen layout edits", () => {
+  it("bar and grid positions, folders, pins, prefixes and group order — each one undoable change", async () => {
+    const { itemId, groupId, link } = await ids();
+    const cats = await db.category.findMany({ where: { storeId: DEMO_STORE_ID }, orderBy: { sortOrder: "asc" } });
+    const [breakfast, sandwiches] = cats;
+    const s0 = await dump();
+    const pins0 = await db.modBarPin.count();
+    const folders0 = await db.gridFolder.count();
+
+    const r = [
+      await engine.setBarPositions(DEMO_STORE_ID, [{ categoryId: breakfast.id, row: 1, col: 2 }, { categoryId: sandwiches.id, row: 1, col: 1 }]),
+      await engine.setGridPositions(breakfast.id, [{ kind: "item", id: itemId("Steak & Eggs"), row: 3, col: 6 }]),
+      await engine.createFolder(breakfast.id, "Steaks"),
+    ];
+    const folder = await db.gridFolder.findFirstOrThrow({ where: { categoryId: breakfast.id } });
+    r.push(
+      await engine.updateItem(itemId("Steak & Eggs"), { folderId: folder.id, color: "#c94a77" }),
+      await engine.updateCategory(breakfast.id, { color: "#5b78e3" }),
+      await engine.setModBarPins(DEMO_STORE_ID, breakfast.id, [groupId("Protein"), groupId("Eggs Style")]),
+      await engine.setModBarPins(DEMO_STORE_ID, null, [groupId("Side")]),
+      await engine.setGroupPosSettings(groupId("Protein"), { type: "Breakfast", allowedPrefixes: ["Extra", "Side"], prefixPriceRules: { Extra: "double" } }),
+      await engine.moveLink(await link("Two Eggs w/ Meat", "Side"), "up"),
+      await engine.deleteFolder(folder.id),
+    );
+    for (const x of r) expect(x, JSON.stringify(x)).toMatchObject({ ok: true });
+
+    expect(await db.category.findUniqueOrThrow({ where: { id: breakfast.id } })).toMatchObject({ barRow: 1, barCol: 2, color: "#5b78e3" });
+    expect(await db.item.findUniqueOrThrow({ where: { id: itemId("Steak & Eggs") } })).toMatchObject({ gridRow: 3, gridCol: 6, folderId: null, color: "#c94a77" });
+    expect((await db.modBarPin.findMany({ where: { categoryId: breakfast.id }, orderBy: { sortOrder: "asc" } })).map((p) => p.groupId)).toEqual([groupId("Protein"), groupId("Eggs Style")]);
+    expect(await db.modifierGroup.findUniqueOrThrow({ where: { id: groupId("Protein") } })).toMatchObject({ type: "breakfast", allowedPrefixes: ["Extra", "Side"], prefixPriceRules: { Extra: "double" } });
+    expect((await item("Two Eggs w/ Meat")).groups.map((g) => g.name)).toEqual(["Protein", "Side", "Eggs Style", "Bread"]);
+    expect((await engine.moveLink(await link("Two Eggs w/ Meat", "Protein"), "up")).ok).toBe(false);
+
+    // Undo everything, newest first → exact original state.
+    for (const x of [...r].reverse()) expect((await engine.undo((x as { changeId: string }).changeId)).ok).toBe(true);
+    expect(await dump()).toEqual(s0);
+    expect(await db.modBarPin.count()).toBe(pins0);
+    expect(await db.gridFolder.count()).toBe(folders0);
+    expect((await db.modifierGroup.findUniqueOrThrow({ where: { id: groupId("Protein") } })).prefixPriceRules).toBeNull();
+  });
+
+  it("deleting a category restores its folders and pins on undo; deleting a group restores the mods category link", async () => {
+    const { groupId } = await ids();
+    const cat = await db.category.findFirstOrThrow({ where: { storeId: DEMO_STORE_ID, name: "Breakfast Platters" } });
+    await engine.createFolder(cat.id, "Steaks");
+    await engine.setModBarPins(DEMO_STORE_ID, cat.id, [groupId("Protein")]);
+    await engine.updateCategory(cat.id, { modGroupId: groupId("Side") });
+    const del = await engine.deleteCategory(cat.id);
+    expect(await db.gridFolder.count({ where: { categoryId: cat.id } })).toBe(0);
+    await engine.undo((del as { changeId: string }).changeId);
+    expect(await db.gridFolder.count({ where: { categoryId: cat.id } })).toBe(1);
+    expect(await db.modBarPin.count({ where: { categoryId: cat.id } })).toBe(1);
+
+    const dg = await engine.deleteGroup(groupId("Side"));
+    expect((await db.category.findUniqueOrThrow({ where: { id: cat.id } })).modGroupId).toBeNull();
+    await engine.undo((dg as { changeId: string }).changeId);
+    expect((await db.category.findUniqueOrThrow({ where: { id: cat.id } })).modGroupId).toBe(groupId("Side"));
+  });
+});

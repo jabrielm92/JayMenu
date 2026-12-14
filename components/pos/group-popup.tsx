@@ -7,7 +7,7 @@
  */
 import { formatAddOn } from "@/lib/money";
 import { PREFIXES, type Prefix } from "@/lib/order/prefixes";
-import { countInGroup, modLabel, requiredRemaining, type TicketLine } from "@/lib/order/ticket";
+import { countInGroup, requiredRemaining, type TicketLine } from "@/lib/order/ticket";
 import { cn } from "@/lib/utils";
 import { PosButton } from "./pos-button";
 import type { GroupView, PosOption } from "./pos-model";
@@ -125,7 +125,7 @@ export function GroupPopup({
                   return (
                     <PosButton key={o.key} color={m ? "#f2c14e" : "#e3eaa9"} selected={!!m} disabled={!o.inStock} onClick={() => onTap(g, o)}>
                       <span>
-                        {m ? modLabel(m) : o.name}
+                        {m ? (m.prefix ? `${m.prefix} ${m.name}` : m.name) : o.name}
                         {o.priceCents > 0 && <span className="block text-[11px] font-normal opacity-80">{formatAddOn(o.priceCents)}</span>}
                         {!o.inStock && <span className="block text-[11px] font-normal">Out</span>}
                       </span>
