@@ -1,0 +1,43 @@
+Group,Modifier,Price,Min,Max,In Stock,Prefixes,Only for Item
+Eggs Style,Scrambled,0,1,1,yes,,
+Eggs Style,Over Easy,0,,,yes,,
+Eggs Style,Sunny Side Up,0,,,yes,,
+Side,Home Fries,0,1,1,yes,,
+Side,Grits,0,,,yes,,
+Side,Fruit Cup,1.50,,,yes,,
+Bread,White,0,1,1,yes,,
+Bread,Wheat,0,,,yes,,
+Bread,Rye,0,,,yes,,
+Bread,Sourdough,0.50,,,yes,,
+Choice of Meat,Bacon,0,1,1,yes,,
+Choice of Meat,Sausage,0,,,yes,,
+Choice of Meat,Ham,0,,,yes,,
+Choice of Meat,Scrapple,0,,,no,,
+Choice of Meat,Bacon,1.50,,,,,Steak & Eggs
+Choice of Meat,Scrapple,hide,,,,,Steak & Eggs
+Burger Temp,Rare,0,1,1,yes,,
+Burger Temp,Medium,0,,,yes,,
+Burger Temp,Well Done,0,,,yes,,
+Cheese,American,0,0,1,yes,,
+Cheese,Cheddar,0,,,yes,,
+Cheese,Swiss,0.50,,,yes,,
+Cheese,American,hide,,,,,Hamburger
+Cheese,Cheddar,hide,,,,,Hamburger
+Cheese,Swiss,hide,,,,,Hamburger
+Burger Toppings,Lettuce,0,0,,yes,No | Lite | Extra | Side,
+Burger Toppings,Tomato,0,,,yes,,
+Burger Toppings,Onion,0,,,yes,,
+Burger Toppings,Bacon,1.50,,,yes,,
+Pizza Toppings,Pepperoni,1.75,0,,yes,No | Extra | 1/2,
+Pizza Toppings,Sausage,1.75,,,yes,,
+Pizza Toppings,Mushrooms,1.25,,,yes,,
+Pizza Toppings,Extra Cheese,1.50,,,yes,,
+Pizza Toppings,Pepperoni,2.50,,,,,Large Cheese Pizza
+Coffee Add-ins,Cream,0,0,,yes,,
+Coffee Add-ins,Sugar,0,,,yes,,
+Coffee Add-ins,Oat Milk,0.75,,,yes,,
+Soda Size,Small,0,1,1,yes,,
+Soda Size,Large,1.00,,,yes,,
+Soda Flavor,Coke,0,1,1,yes,,
+Soda Flavor,Diet Coke,0,,,yes,,
+Soda Flavor,Sprite,0,,,yes,,

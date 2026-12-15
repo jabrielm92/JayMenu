@@ -1,0 +1,15 @@
+Category,Item,Price,Description,Modifier Groups,Button Name,Button Color,Show on Order Screen,Time Slot,Image URL
+Breakfast Platters,,,,Eggs Style | Side | Bread,,,,,
+Breakfast Platters,Two Eggs Any Style,6.99,"Two eggs, home fries and toast",,2 EGGS,,yes,Breakfast,
+Breakfast Platters,Two Eggs w/ Meat,8.99,"Two eggs, choice of meat, home fries and toast",Choice of Meat,2 EGG MEAT,,yes,Breakfast,
+Breakfast Platters,Steak & Eggs,16.99,"8 oz steak, two eggs, home fries and toast",Choice of Meat,STEAK EGGS,#b91c1c,yes,Breakfast,
+Burgers,,,,Burger Temp | Cheese | Burger Toppings,,,,,
+Burgers,Hamburger,8.49,Half-pound burger on a brioche bun,,,,yes,,
+Burgers,Cheeseburger,8.99,Half-pound burger with your choice of cheese,,CHZBRGR,,yes,,
+Burgers,Bacon Cheeseburger,10.49,"Half-pound burger, bacon and cheese",,BACON CHZ,,yes,,https://example.com/bacon-burger.jpg
+Pizza,,,,Pizza Toppings,,,,,
+Pizza,Small Cheese Pizza,10.99,"10"" cheese pizza",,SM PIZZA,,yes,,
+Pizza,Large Cheese Pizza,15.99,"16"" cheese pizza",,LG PIZZA,,yes,,
+Beverages,Coffee,1.99,,Coffee Add-ins,,,yes,,
+Beverages,Soda,2.49,,Soda Size | Soda Flavor,,,yes,,
+Beverages,Bottled Water,1.99,,,WATER,,yes,,
