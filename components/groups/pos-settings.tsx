@@ -18,6 +18,7 @@ import type { ResolvedGroup, ResolvedItem, TemplateSummary } from "@/lib/menu/re
 import { changedRules, DEFAULT_PRICE_RULES, PREFIXES, PRICE_RULE_LABEL, PRICE_RULES, priceRules, type Prefix, type PriceRule } from "@/lib/order/prefixes";
 import { cn } from "@/lib/utils";
 import { PosModifiers } from "./pos-modifiers";
+import { BetaBadge } from "@/components/store/nav-links";
 
 export type PosLinkContext = { item: ResolvedItem; group: ResolvedGroup };
 
@@ -44,7 +45,7 @@ export function PosSettings({ template, link }: { template: TemplateSummary; lin
     <section className={cn(!link && "rounded-lg border bg-card")}>
       {!link && (
         <div className="border-b px-3 py-2">
-          <h3 className="font-semibold">Order screen</h3>
+          <h3 className="flex items-center gap-2 font-semibold">Order screen <BetaBadge /></h3>
           <p className="text-xs text-muted-foreground">
             Shared by every item with this group. An item can have its own values (open the item → its modifier group → Order screen); those show in amber there.
           </p>

@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronLeftIcon, ExternalLinkIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, ExternalLinkIcon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { deleteItemAction, updateItemAction } from "@/app/stores/[storeId]/actions";
 import { useConfirm } from "@/components/editor/confirm";
 import { useMenuTimeSlots } from "@/components/editor/menu-data";
 import { ItemPosControls } from "@/components/layout/item-pos-controls";
+import { BetaBadge } from "@/components/store/nav-links";
 import { useChange } from "@/components/editor/use-change";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -121,15 +122,19 @@ export function ItemPanel({ storeId, item, templates, onClose }: { storeId: stri
 function ItemOrderScreen({ storeId, item }: { storeId: string; item: ResolvedItem }) {
   const slots = useMenuTimeSlots();
   return (
-    <section className="space-y-2 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Order screen</h3>
+    <details className="group rounded-lg border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-semibold">
+        Order screen <BetaBadge />
+        <span className="truncate text-xs font-normal text-muted-foreground">{item.posHidden ? "hidden" : (item.posName ?? "shown")}</span>
+        <ChevronDownIcon className="ml-auto size-4 shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-2 px-3 pb-3">
         <Link href={`/stores/${storeId}/layout?category=${item.categoryId}&item=${item.id}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           Placement &amp; color in POS Layout <ExternalLinkIcon className="size-3" />
         </Link>
+        <ItemPosControls item={item} slots={slots} />
+        <p className="text-xs text-muted-foreground">Each modifier group below has its own Order screen settings (pop-up, prefixes, buttons) — shared, or this item only.</p>
       </div>
-      <ItemPosControls item={item} slots={slots} />
-      <p className="text-xs text-muted-foreground">Each modifier group below has its own Order screen settings (pop-up, prefixes, buttons) — shared, or this item only.</p>
-    </section>
+    </details>
   );
 }

@@ -1,10 +1,9 @@
-import { EyeIcon } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { loginRequired, requireAdmin } from "@/lib/auth/guard";
 import { getStoreHeader } from "@/lib/menu/queries";
-import { NavLinks } from "./nav-links";
+import { NavLinks, SectionAction, SectionSwitch } from "./nav-links";
 import { SignOutButton } from "./sign-out-button";
 import { UndoButton } from "./undo-button";
 
@@ -22,7 +21,10 @@ export async function TopBar({ params }: { params: Promise<{ storeId: string }> 
       <Link href={`${base}/menu`} className="font-semibold tracking-tight">
         JayMenu
       </Link>
-      <span className="hidden truncate text-sm text-muted-foreground lg:inline">{store.name}</span>
+      <span className="hidden truncate text-sm text-muted-foreground 2xl:inline">{store.name}</span>
+      <div className="hidden md:block">
+        <SectionSwitch />
+      </div>
       <NavLinks />
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         <Link
@@ -41,13 +43,7 @@ export async function TopBar({ params }: { params: Promise<{ storeId: string }> 
           )}
         </Link>
         <UndoButton latest={store.latest} />
-        <Link href={`/order/${storeId}`} className="hidden rounded-lg border border-foreground/80 bg-foreground/5 px-2.5 py-1 text-sm font-medium hover:bg-muted md:inline-block">
-          Order screen
-        </Link>
-        <Link href={`${base}/preview`} aria-label="Preview" className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
-          <EyeIcon className="size-4 sm:hidden" />
-          <span className="hidden sm:inline">Preview</span>
-        </Link>
+        <SectionAction />
         <Link href={`${base}/publish`} className="whitespace-nowrap rounded-lg bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground hover:bg-primary/80">
           <span className="hidden sm:inline">Review &amp; </span>Publish
         </Link>

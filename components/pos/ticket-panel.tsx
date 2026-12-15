@@ -41,7 +41,8 @@ export function TicketPanel({
   }, [ticket.lines.length]);
 
   return (
-    <aside className="flex min-h-0 w-[290px] shrink-0 flex-col border-l border-[var(--pos-border)] bg-[var(--pos-panel)] xl:w-[340px]">
+    // Phones in portrait: the ticket sits under the buttons; wider screens: on the right.
+    <aside className="flex h-[36dvh] min-h-0 w-full shrink-0 flex-col border-t border-[var(--pos-border)] bg-[var(--pos-panel)] sm:h-auto sm:w-[290px] sm:border-t-0 sm:border-l xl:w-[340px]">
       <div className="flex items-center justify-between border-b border-[var(--pos-border)] px-3 py-2">
         <span className="font-bold">Ticket</span>
         <div className="flex gap-1 text-xs">
@@ -58,8 +59,8 @@ export function TicketPanel({
           <button type="button" onClick={onOrders} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
             Orders
           </button>
-          <Link href={`/stores/${storeId}/menu`} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
-            Editor
+          <Link href={`/stores/${storeId}/layout`} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
+            POS Layout
           </Link>
         </div>
       </div>

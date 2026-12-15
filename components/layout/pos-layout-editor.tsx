@@ -32,6 +32,7 @@ import type { ResolvedCategory } from "@/lib/menu/resolve";
 import type { PosData } from "@/lib/order/pos-data";
 import { cn } from "@/lib/utils";
 import { ColorPicker } from "./color-picker";
+import { BetaBadge } from "@/components/store/nav-links";
 import { ItemPosControls, ShowControls } from "./item-pos-controls";
 import { PosSettingsPanel } from "./pos-settings-panel";
 import { SlotPicker, TimeSlotsManager } from "./time-slots";
@@ -210,7 +211,7 @@ export function PosLayoutEditor({ data, start }: { data: PosData; start?: { cate
         <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-semibold">POS Layout</h1>
+              <h1 className="flex items-center gap-2 text-xl font-semibold">POS Layout <BetaBadge /></h1>
               <p className="text-sm text-muted-foreground">Tap a button to select it, then use Move and tap where it should go (an occupied spot swaps).</p>
             </div>
             <Link href={`/order/${data.storeId}`} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-muted">

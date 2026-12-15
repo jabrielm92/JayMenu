@@ -134,8 +134,8 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
 
   return (
     <PosThemeProvider value={data.settings}>
-    <div className="flex h-dvh min-h-0 bg-[var(--pos-bg)] text-[var(--pos-text)] select-none" style={themeVars(data.settings) as React.CSSProperties}>
-      <main className="flex min-w-0 flex-1 flex-col">
+    <div className="flex h-dvh min-h-0 flex-col bg-[var(--pos-bg)] sm:flex-row text-[var(--pos-text)] select-none" style={themeVars(data.settings) as React.CSSProperties}>
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 px-3 pt-2 text-sm">
           <span className="font-bold">{category?.name}</span>
           <span className="truncate text-[var(--pos-muted)]">{selected ? `Selected: ${selected.name}` : "No line selected"}</span>

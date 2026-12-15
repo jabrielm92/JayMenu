@@ -73,9 +73,18 @@ There is no login: anyone with the URL can view and edit the menu. To require a 
 | `NEXTAUTH_URL` | your public URL |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | the admin login |
 
+## Two sections: Menu Editor and Order Screen (Beta)
+
+The header switch (also on phones, under the top bar) separates the app into:
+
+- **Menu Editor** — the original JayMenu: Categories · Items · Modifier Groups · Modifiers, **Preview** (the customer menu) and Publish.
+- **Order Screen (Beta)** — the POS register and its **POS Layout** editor (bottom tabs on phones: Layout · Order screen). Order-screen settings that live inside the editor (an item's *Order screen* section, each modifier group's *Order screen* panel) carry a **Beta** badge.
+
+Publish is shared: one publish sends menu and order-screen changes together.
+
 ## Order screen (POS view)
 
-Open **`/order`** (or **Order screen** in the editor's top bar). Built for a landscape tablet (works from 1024px wide), modeled on an old in-store POS layout:
+Open **`/order`** (or **Order screen** in the editor's top bar). Built for a landscape tablet (works from 1024px wide; on a phone it works best sideways — in portrait the ticket moves under the buttons), modeled on an old in-store POS layout:
 
 - **Ticket** (right): item lines with modifier rows indented underneath. Modifiers always apply to the **selected** line (the last one added, or tap a line). Tap a selected line or a modifier for Edit mods / quantity / Remove.
 - **Item grid**: 6 columns, saved positions with gaps allowed, and **folders** ("Cheesesteaks ▸").

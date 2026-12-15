@@ -18,6 +18,7 @@ import type { ResetTarget } from "@/lib/menu/changes";
 import type { ResolvedGroup, ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
 import { cn } from "@/lib/utils";
 import { PosSettings } from "@/components/groups/pos-settings";
+import { BetaBadge } from "@/components/store/nav-links";
 import { AddOptionForm } from "./add-option-form";
 import { CompareDrawer } from "./compare-drawer";
 import { MinMaxEdit } from "./min-max-edit";
@@ -211,7 +212,7 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
       <div className="border-t">
         <button type="button" onClick={() => setPosOpen((v) => !v)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-muted/50" aria-expanded={posOpen}>
           <MonitorIcon className="size-4 text-muted-foreground" />
-          Order screen
+          Order screen <BetaBadge />
           <span className="text-xs font-normal text-muted-foreground">
             {[group.posHidden ? "not in pop-up" : null, posOff ? `${posOff} button${posOff === 1 ? "" : "s"} off` : null, group.allowedPrefixes.length ? `prefixes: ${group.allowedPrefixes.join(" ")}` : null]
               .filter(Boolean)
