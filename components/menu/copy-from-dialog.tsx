@@ -1,6 +1,7 @@
 "use client";
 
 /** "Copy from item…": pick another item, then which of its modifier groups to copy onto this item. */
+import { focusUnlessTouch } from "@/lib/touch";
 import { CopyIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { copyGroupsFromItemAction } from "@/app/stores/[storeId]/actions";
@@ -67,7 +68,7 @@ export function CopyFromDialog({ item }: { item: ResolvedItem }) {
             <>
               <div className="relative">
                 <SearchIcon className="absolute top-2 left-2 size-4 text-muted-foreground" />
-                <Input autoFocus placeholder="Search items…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 pl-8" />
+                <Input autoFocus={focusUnlessTouch()} placeholder="Search items…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 pl-8" />
               </div>
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-md border p-2">
                 {cats.map((c) => (

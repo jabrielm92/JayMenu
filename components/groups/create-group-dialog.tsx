@@ -1,5 +1,6 @@
 "use client";
 
+import { focusUnlessTouch } from "@/lib/touch";
 import { useState } from "react";
 import { createGroupAction } from "@/app/stores/[storeId]/actions";
 import { useChange } from "@/components/editor/use-change";
@@ -54,7 +55,7 @@ export function CreateGroupDialog({ storeId, open, onOpenChange }: { storeId: st
         >
           <div className="grid gap-1.5">
             <Label htmlFor="ng-name">Name</Label>
-            <Input id="ng-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id="ng-name" autoFocus={focusUnlessTouch()} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">

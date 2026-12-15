@@ -31,6 +31,7 @@
 - `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits (pins: all on first run, later only for groups it just created — e.g. Condiments).
 - POS app: `android/` (Java WebView + `JsBridge` → `window.JayPOS`: info (printers + default) / print(base64 ESC/POS to default|builtin|host:port) / testPrint / openSettings; results via `window.JayPOS_onResult`). Printer list, search and default live on the device (`Prefs`). Tickets: `lib/order/receipt.ts` (pure, tested) → `lib/pos/print.ts`. Web helpers in `lib/pos/native.ts`. APK served from `public/downloads/` (`npm run apk`), download page `/pos-app` (open in proxy.ts).
 - Full-height layouts use `h-[calc(var(--dvh)*100)]` (not `h-dvh`): `--dvh` is 1dvh where supported, else 1vh — older Android WebViews (Sunmi T3) don't know dvh. `WebViewNotice` (root layout) warns in the POS app when the engine is < Chrome 111.
+- Old-WebView safe: dialogs are centered by a flex wrapper (no translate); `@supports not (translate: 0)` in globals.css maps translate-* to transform; on touch screens dialogs don't auto-focus fields (`lib/touch.ts`) and `KeyboardDismiss` blurs a field when you tap outside it.
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 
 @AGENTS.md

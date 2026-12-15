@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { isTouchScreen } from "@/lib/touch"
 import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
@@ -39,10 +40,14 @@ function DialogOverlay({
   )
 }
 
+// Touch screens: open without focusing a text field (no keyboard popping up).
+const touchInitialFocus = (type: string) => !(type === "touch" || type === "pen" || isTouchScreen())
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  initialFocus = touchInitialFocus,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
@@ -50,10 +55,13 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay />
+      {/* Centered by a flex wrapper (not translate, which older Android WebViews don't support). */}
+      <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        initialFocus={initialFocus}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "pointer-events-auto relative z-50 grid max-h-[calc(var(--dvh)*92)] w-full max-w-[calc(100%-2rem)] overflow-y-auto gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -76,6 +84,7 @@ function DialogContent({
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
+      </div>
     </DialogPortal>
   )
 }

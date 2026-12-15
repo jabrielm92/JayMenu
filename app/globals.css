@@ -146,3 +146,11 @@
     --dvh: 1dvh;
   }
 }
+
+/* Older Android WebViews (Sunmi T3) don't support the individual `translate` property that
+   Tailwind's translate-* utilities use: fall back to transform (moves switch thumbs etc.). */
+@supports not (translate: 0) {
+  [class*="translate-"] {
+    transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+  }
+}

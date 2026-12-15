@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { KeyboardDismiss } from "@/components/keyboard-dismiss";
 import { WebViewNotice } from "@/components/pos/webview-notice";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster position="bottom-center" richColors mobileOffset={{ bottom: 80 }} />
         <WebViewNotice />
+        <KeyboardDismiss />
       </body>
     </html>
   );

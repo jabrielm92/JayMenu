@@ -1,5 +1,6 @@
 "use client";
 
+import { focusUnlessTouch } from "@/lib/touch";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { createGroupAction, linkGroupAction } from "@/app/stores/[storeId]/actions";
@@ -78,7 +79,7 @@ export function LinkGroupDialog({ storeId, item, templates }: { storeId: string;
             >
               <div className="grid gap-1.5">
                 <Label htmlFor="g-name">Name</Label>
-                <Input id="g-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+                <Input id="g-name" autoFocus={focusUnlessTouch()} value={name} onChange={(e) => setName(e.target.value)} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1.5">

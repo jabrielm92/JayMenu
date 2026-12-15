@@ -1,6 +1,7 @@
 "use client";
 
 /** "All Mods": every modifier group in the store, searchable, grouped by type. Any group can be applied to any line. */
+import { focusUnlessTouch } from "@/lib/touch";
 import { useState } from "react";
 import type { TemplateSummary } from "@/lib/menu/resolve";
 import { Overlay } from "./group-popup";
@@ -19,7 +20,7 @@ export function ModLibrary({ templates, onPick, onClose }: { templates: Template
       <div className="flex items-center gap-3 border-b border-[var(--pos-border)] p-4">
         <h2 className="text-lg font-bold">Modifier Library</h2>
         <input
-          autoFocus
+          autoFocus={focusUnlessTouch()}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search modifier groups or modifiers…"
