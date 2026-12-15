@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, CopyIcon, GitCompareIcon, MonitorIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, GitCompareIcon, LayersIcon, MonitorIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
 import { useState } from "react";
 import {
   deleteExtraAction,
@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import type { ResetTarget } from "@/lib/menu/changes";
 import type { ResolvedGroup, ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
 import { cn } from "@/lib/utils";
+import { AssignGroupDialog } from "@/components/groups/assign-group-dialog";
 import { PosSettings } from "@/components/groups/pos-settings";
 import { BetaBadge } from "@/components/store/nav-links";
 import { AddOptionForm } from "./add-option-form";
@@ -42,6 +43,7 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
   const { run, confirm } = edits;
   const copy = useCopy(template);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const [posOpen, setPosOpen] = useState(false);
   const posOwn = group.posOverridden.length > 0 || group.modifiers.some((m) => m.posOverridden.length > 0);
   const posOff = group.modifiers.filter((m) => m.posHidden).length;
@@ -65,9 +67,15 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
         </div>
         <SharedBadge group={group} />
         {group.posHidden && <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">not in this item&apos;s order-screen pop-up</span>}
-        <Button variant="ghost" size="xs" className="ml-auto sm:ml-0" onClick={() => copy.copyGroup({ item, group })}>
-          <CopyIcon /> Copy to items
+        <Button variant="ghost" size="xs" className="ml-auto sm:ml-0" onClick={() => setAssigning(true)}>
+          <LayersIcon /> Assign
         </Button>
+        <AssignGroupDialog
+          template={template}
+          from={{ itemName: item.name, linkId: group.linkId, customized: group.isCustomized }}
+          open={assigning}
+          onOpenChange={setAssigning}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Group actions" />}>
             <MoreHorizontalIcon />

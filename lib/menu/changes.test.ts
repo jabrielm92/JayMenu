@@ -638,6 +638,20 @@ describe("assign to categories / combine modifier groups", () => {
     expect((await item("Garden Salad")).groups).toEqual([]);
   });
 
+  it("assign from an item can carry that item's changes; without it the items get the plain shared group", async () => {
+    const { groupId, itemId, link } = await ids();
+    const from = await link("Steak & Eggs", "Protein");
+    const r = await engine.assignGroup(groupId("Protein"), { categoryIds: [], itemIds: [itemId("Pancake Stack")] }, { fromLinkId: from });
+    expect(r).toMatchObject({ ok: true, summary: "Linked Protein with Steak & Eggs's changes to Pancake Stack — 1 item" });
+    const pancake = await group("Pancake Stack", "Protein");
+    expect(price(pancake, "Bacon")).toBe(150);
+    expect(names(pancake)).not.toContain("Scrapple");
+    await engine.assignGroup(groupId("Protein"), { categoryIds: [], itemIds: [itemId("BLT")] });
+    expect((await group("BLT", "Protein")).isCustomized).toBe(false);
+    expect((await engine.assignGroup(groupId("Protein"), { categoryIds: [], itemIds: [itemId("BLT")] })).ok).toBe(false);
+    expect((await engine.assignGroup(groupId("Bread"), { categoryIds: [], itemIds: [itemId("Garden Salad")] }, { fromLinkId: from })).ok).toBe(false);
+  });
+
   it("combines groups into a new named group, assigns it and replaces the old ones; undo restores", async () => {
     const { groupId, itemId } = await ids();
     const before = await dump();

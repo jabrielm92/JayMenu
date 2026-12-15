@@ -1,12 +1,12 @@
 "use client";
 
 /** Copy-to flows: pick in a picker dialog, then run the change through the engine. */
-import { copyExtraToItemsAction, copyGroupToItemsAction, copyModifierToGroupsAction, setModifierItemsAction } from "@/app/stores/[storeId]/actions";
+import { copyExtraToItemsAction, copyModifierToGroupsAction, setModifierItemsAction } from "@/app/stores/[storeId]/actions";
 import { useDrillPicker, type AddMode, type Pair } from "@/components/editor/drill-picker";
 import { useItemPicker } from "@/components/editor/item-picker";
 import { useMenuCategories, useMenuTemplates } from "@/components/editor/menu-data";
 import { useChange } from "@/components/editor/use-change";
-import type { ResolvedGroup, ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
+import type { TemplateSummary } from "@/lib/menu/resolve";
 
 const items = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
@@ -33,21 +33,6 @@ export function useCopy(template: TemplateSummary) {
   const templates = useMenuTemplates();
   const { run } = useChange();
   const linked = new Set(template.links.map((l) => l.itemId));
-
-  /** Copy this modifier group to more items (Categories → Items); from an item card, optionally with that item's changes. */
-  async function copyGroup(from?: { item: ResolvedItem; group: ResolvedGroup }) {
-    const r = await drill({
-      title: `Copy ${from?.group.name ?? template.name} to items`,
-      description: "Pick a category, then tick items. They get this same shared modifier group, and each can still have its own changes.",
-      categories,
-      level: "items",
-      disabledItems: Object.fromEntries([...linked].map((id) => [id, "already has it"])),
-      toggle: from?.group.isCustomized ? { label: `Include ${from.item.name}'s own changes`, defaultChecked: true } : undefined,
-      confirmLabel: (n) => `Copy to ${items(n)}`,
-    });
-    if (!r) return false;
-    return run(() => copyGroupToItemsAction({ groupId: template.id, itemIds: r.itemIds, fromLinkId: from && r.toggle ? from.group.linkId : undefined }));
-  }
 
   /** Choose which of the group's items show a shared modifier (others hide it). */
   async function chooseModifierItems(modifierId: string, modifierName: string) {
@@ -121,5 +106,5 @@ export function useCopy(template: TemplateSummary) {
     return run(() => copyModifierToGroupsAction({ source, targets: r.pairs, mode: r.mode }));
   }
 
-  return { copyGroup, chooseModifierItems, copyExtra, copyModifierToGroups };
+  return { chooseModifierItems, copyExtra, copyModifierToGroups };
 }

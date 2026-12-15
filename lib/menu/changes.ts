@@ -795,21 +795,33 @@ export function createChangeEngine(db: DB) {
     return parts.join(", ");
   }
 
-  /** Link a shared modifier group to single items and/or every item in whole categories. */
-  function assignGroup(groupId: string, target: AssignTarget) {
+  /**
+   * Link a shared modifier group to single items and/or every item in whole categories.
+   * `fromLinkId` (an item's link to this group) also copies that item's own values for the group.
+   */
+  function assignGroup(groupId: string, target: AssignTarget, opts: { fromLinkId?: string } = {}) {
     return run(async (tx, rec) => {
       const g = await storeIdForGroup(tx, groupId);
+      const src = opts.fromLinkId ? await getLink(tx, opts.fromLinkId) : null;
+      if (src && src.groupId !== groupId) throw new ChangeError("That item's link is for a different modifier group.");
       const t = await targetItems(tx, g.storeId, target);
       if (!t.items.length) throw new ChangeError("Pick at least one item or category.");
       let added = 0;
       for (const item of t.items) {
         if (item.groupLinks.some((l) => l.groupId === groupId)) continue;
-        await rec.create("itemGroupLink", { itemId: item.id, groupId, sortOrder: await nextSortOrder(item.groupLinks) });
+        await cloneLinkOnto(rec, groupId, item, src);
         added++;
       }
+      if (!added) throw new ChangeError("Those items already have this modifier group.");
       const skipped = t.items.length - added;
       const note = skipped ? ` (${skipped} already had it)` : "";
-      return { storeId: g.storeId, summary: `Linked ${g.name} to ${targetText(t)} — ${added} item${added === 1 ? "" : "s"}${note}`, scope: added > 1 ? "items" : "item" };
+      const withCustom = src && (src.modOverrides.length || src.extras.length || src.nameOverride !== null || src.minOverride !== null || src.maxOverrideSet || hasPosGroupOverrides(src));
+      const changesNote = withCustom ? ` with ${src!.item.name}'s changes` : "";
+      return {
+        storeId: g.storeId,
+        summary: `Linked ${g.name}${changesNote} to ${targetText(t)} — ${added} item${added === 1 ? "" : "s"}${note}`,
+        scope: added > 1 ? "items" : "item",
+      };
     });
   }
 

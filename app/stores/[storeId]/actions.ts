@@ -142,7 +142,9 @@ export async function linkGroupAction(input: unknown) {
 const assignTarget = z.object({ itemIds: z.array(id).max(1000), categoryIds: z.array(id).max(200) });
 
 export async function assignGroupAction(input: unknown) {
-  return act(z.object({ groupId: id, target: assignTarget }), input, (d) => changes().assignGroup(d.groupId, d.target));
+  return act(z.object({ groupId: id, target: assignTarget, fromLinkId: id.optional() }), input, (d) =>
+    changes().assignGroup(d.groupId, d.target, { fromLinkId: d.fromLinkId }),
+  );
 }
 
 export async function combineGroupsAction(input: unknown) {
@@ -166,12 +168,6 @@ export async function unlinkGroupAction(input: unknown) {
 }
 
 // ----- Copy to / copy from -----
-
-export async function copyGroupToItemsAction(input: unknown) {
-  return act(z.object({ groupId: id, itemIds: z.array(id).min(1).max(500), fromLinkId: id.optional() }), input, (d) =>
-    changes().copyGroupToItems(d.groupId, d.itemIds, { fromLinkId: d.fromLinkId }),
-  );
-}
 
 export async function copyGroupsFromItemAction(input: unknown) {
   return act(
