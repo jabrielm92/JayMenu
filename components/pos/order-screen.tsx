@@ -147,7 +147,7 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
 
   return (
     <PosThemeProvider value={data.settings}>
-    <div className="flex h-dvh min-h-0 flex-col bg-[var(--pos-bg)] sm:flex-row text-[var(--pos-text)] select-none" style={themeVars(data.settings) as React.CSSProperties}>
+    <div className="flex h-[calc(var(--dvh)*100)] min-h-0 flex-col bg-[var(--pos-bg)] sm:flex-row text-[var(--pos-text)] select-none" style={themeVars(data.settings) as React.CSSProperties}>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* POS Settings → Category bar position: under the items (default) or above them. */}
         {data.settings.barPosition === "top" && categoryBar}

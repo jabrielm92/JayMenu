@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { WebViewNotice } from "@/components/pos/webview-notice";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-background">
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster position="bottom-center" richColors mobileOffset={{ bottom: 80 }} />
+        <WebViewNotice />
       </body>
     </html>
   );

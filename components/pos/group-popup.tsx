@@ -59,7 +59,7 @@ export function Overlay({ children, onBackdrop }: { children: React.ReactNode; o
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-3" onClick={onBackdrop}>
       <div
         role="dialog"
-        className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--pos-border)] bg-[var(--pos-bg)] text-[var(--pos-text)] shadow-2xl"
+        className="flex max-h-[calc(var(--dvh)*92)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--pos-border)] bg-[var(--pos-bg)] text-[var(--pos-text)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {children}

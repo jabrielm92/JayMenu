@@ -44,7 +44,7 @@ export function TicketPanel({
 
   return (
     // Phones in portrait: the ticket sits under the buttons; wider screens: on the right.
-    <aside className="flex h-[30dvh] min-h-0 w-full shrink-0 flex-col border-t border-[var(--pos-border)] bg-[var(--pos-panel)] sm:h-auto sm:w-[290px] sm:border-t-0 sm:border-l xl:w-[340px]">
+    <aside className="flex h-[calc(var(--dvh)*30)] min-h-0 w-full shrink-0 flex-col border-t border-[var(--pos-border)] bg-[var(--pos-panel)] sm:h-auto sm:w-[290px] sm:border-t-0 sm:border-l xl:w-[340px]">
       <div className="flex items-center justify-between border-b border-[var(--pos-border)] px-3 py-2">
         <span className="font-bold">Ticket</span>
         <div className="flex gap-1 text-xs">

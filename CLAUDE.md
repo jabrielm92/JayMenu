@@ -30,6 +30,7 @@
 - `assignGroup` (items + whole categories) and `combineGroups` (new named group, optional replace) live in `lib/menu/changes.ts`; UI in `components/groups/{assign-targets,assign-group-dialog,combine-groups-dialog}.tsx`.
 - `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits (pins: all on first run, later only for groups it just created — e.g. Condiments).
 - POS app: `android/` (Java WebView + `JsBridge` → `window.JayPOS`: info / print(base64 ESC/POS to builtin|network|host:port) / testPrint / openSettings; results via `window.JayPOS_onResult`). Web helpers in `lib/pos/native.ts`. APK served from `public/downloads/` (`npm run apk`), download page `/pos-app` (open in proxy.ts).
+- Full-height layouts use `h-[calc(var(--dvh)*100)]` (not `h-dvh`): `--dvh` is 1dvh where supported, else 1vh — older Android WebViews (Sunmi T3) don't know dvh. `WebViewNotice` (root layout) warns in the POS app when the engine is < Chrome 111.
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 
 @AGENTS.md

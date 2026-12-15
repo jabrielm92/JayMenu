@@ -21,7 +21,7 @@ async function OrderContent({ params, searchParams }: PageProps<"/order/[storeId
 /** Light placeholder in the register's default look (white + green), so switching never flashes a dark screen. */
 function OrderLoading() {
   return (
-    <div className="flex h-dvh flex-col bg-white sm:flex-row" aria-busy="true">
+    <div className="flex h-[calc(var(--dvh)*100)] flex-col bg-white sm:flex-row" aria-busy="true">
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="p-3 text-sm text-neutral-500">Loading order screen…</div>
         <div className="grid flex-1 grid-cols-6 content-start gap-2 p-2 opacity-60">
@@ -35,7 +35,7 @@ function OrderLoading() {
           ))}
         </div>
       </div>
-      <div className="h-[30dvh] border-neutral-200 bg-neutral-50 max-sm:border-t sm:h-auto sm:w-[290px] sm:border-l" />
+      <div className="h-[calc(var(--dvh)*30)] border-neutral-200 bg-neutral-50 max-sm:border-t sm:h-auto sm:w-[290px] sm:border-l" />
     </div>
   );
 }
