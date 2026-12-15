@@ -18,9 +18,31 @@ async function OrderContent({ params, searchParams }: PageProps<"/order/[storeId
   return <OrderScreen data={data} />;
 }
 
+/** Light placeholder in the register's default look (white + green), so switching never flashes a dark screen. */
+function OrderLoading() {
+  return (
+    <div className="flex h-dvh flex-col bg-white sm:flex-row" aria-busy="true">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="p-3 text-sm text-neutral-500">Loading order screen…</div>
+        <div className="grid flex-1 grid-cols-6 content-start gap-2 p-2 opacity-60">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="h-14 animate-pulse rounded-md bg-green-100" />
+          ))}
+        </div>
+        <div className="grid grid-cols-6 gap-2 border-t border-neutral-200 p-2 opacity-60">
+          {Array.from({ length: 12 }, (_, i) => (
+            <div key={i} className="h-12 animate-pulse rounded-md bg-green-100" />
+          ))}
+        </div>
+      </div>
+      <div className="h-[30dvh] border-neutral-200 bg-neutral-50 max-sm:border-t sm:h-auto sm:w-[290px] sm:border-l" />
+    </div>
+  );
+}
+
 export default function OrderPage(props: PageProps<"/order/[storeId]">) {
   return (
-    <Suspense fallback={<div className="h-dvh bg-[#0d0b10] p-8 text-sm text-white/60">Loading order screen…</div>}>
+    <Suspense fallback={<OrderLoading />}>
       <OrderContent {...props} />
     </Suspense>
   );
