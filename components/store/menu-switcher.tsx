@@ -1,7 +1,7 @@
 "use client";
 
 /** The menu's name in the top bar: tap to switch to another menu (same page) or open All menus. */
-import { CheckIcon, ChevronDownIcon, LayoutListIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, FileSpreadsheetIcon, LayoutListIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -14,7 +14,7 @@ export function MenuSwitcher({ current, menus }: { current: Menu; menus: Menu[] 
   const section = path.split("/")[3] || "menu";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 max-w-[11rem] items-center gap-1 rounded-md border px-2 py-1 text-sm hover:bg-muted lg:max-w-[16rem]" aria-label="Switch menu">
+      <DropdownMenuTrigger className="flex min-w-[6rem] max-w-[11rem] shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-sm hover:bg-muted 2xl:max-w-[16rem]" aria-label="Switch menu">
         <span className="truncate font-medium">{current.name}</span>
         <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -29,6 +29,9 @@ export function MenuSwitcher({ current, menus }: { current: Menu; menus: Menu[] 
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push(`/stores/${current.id}/import`)}>
+          <FileSpreadsheetIcon /> Import / Export CSV
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/stores")}>
           <LayoutListIcon /> All menus…
         </DropdownMenuItem>

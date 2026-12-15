@@ -14,6 +14,7 @@ import { formatCents } from "@/lib/money";
 import { changedRules, PREFIXES, priceRules } from "@/lib/order/prefixes";
 import { readPosSettings, type PosSettings } from "@/lib/order/settings";
 import { place } from "./layout";
+import type { MenuPlan } from "./csv";
 import { loadRawSnapshot, loadStoreInput } from "./load";
 import { resolveGroup, resolveMenu, toPublicMenu, type GroupField, type ModifierField, type PosGroupField, type PosModifierField } from "./resolve";
 
@@ -60,6 +61,24 @@ export type SetOptions = {
 };
 
 export class ChangeError extends Error {}
+
+export type ImportMode = "merge" | "replace";
+export type ImportStats = {
+  categories: { added: number; existing: number };
+  items: { added: number; updated: number };
+  groups: { added: number; updated: number };
+  modifiers: { added: number; updated: number };
+  /** New item ↔ group links */
+  links: number;
+  /** "This item only" prices / hidden modifiers */
+  overrides: number;
+  /** Time slots added (all day) because the file names them */
+  timeSlots: number;
+  /** Replace mode: what was removed first */
+  removed: { categories: number; items: number; groups: number } | null;
+};
+/** problems = reasons the import can't run (nothing written); notes = things worth knowing. */
+export type ImportReport = { stats: ImportStats; problems: string[]; notes: string[] };
 
 // ---------- Row recorder (before/after snapshots for undo) ----------
 
@@ -414,7 +433,7 @@ type Body = (tx: Tx, rec: Recorder) => Promise<{
 export type AssignTarget = { itemIds: string[]; categoryIds: string[] };
 
 export function createChangeEngine(db: DB) {
-  async function run(body: Body): Promise<ChangeResult> {
+  async function run(body: Body, opts?: { timeout?: number }): Promise<ChangeResult> {
     try {
       return await db.$transaction(async (tx) => {
         const rec = new Recorder(tx);
@@ -436,7 +455,7 @@ export function createChangeEngine(db: DB) {
         const res: ChangeOk = { ok: true, changeId, summary: changed ? r.summary : "No changes" };
         if (r.conflicts?.length) res.conflicts = r.conflicts;
         return res;
-      });
+      }, opts?.timeout ? { timeout: opts.timeout, maxWait: 10_000 } : undefined);
     } catch (e) {
       if (e instanceof ChangeError) return { ok: false, error: e.message };
       throw e;
@@ -1618,6 +1637,219 @@ export function createChangeEngine(db: DB) {
   // ----- Undo -----
 
   /** Undo a change. Only the most recent unpublished, non-undone change can be undone (stack order). */
+  // ----- CSV import (lib/menu/csv.ts → plan) -----
+
+  /**
+   * Apply an imported plan to a menu. "merge" (Add & update) adds new things and updates matching
+   * names, never deletes; "replace" first removes every category and modifier group of the menu.
+   * Matching is by name, ignoring case and extra spaces. Returns counts, or problems (nothing written).
+   */
+  async function applyImport(tx: Tx, rec: Recorder, storeId: string, plan: MenuPlan, mode: ImportMode, dry: boolean): Promise<ImportReport> {
+    const key = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+    const stats: ImportStats = {
+      categories: { added: 0, existing: 0 },
+      items: { added: 0, updated: 0 },
+      groups: { added: 0, updated: 0 },
+      modifiers: { added: 0, updated: 0 },
+      links: 0,
+      overrides: 0,
+      timeSlots: 0,
+      removed: null,
+    };
+    const store = await tx.store.findUnique({ where: { id: storeId } });
+    if (!store) throw new ChangeError("Menu not found.");
+
+    // Time slots must already exist in this menu.
+    const slots = await tx.posTimeSlot.findMany({ where: { storeId } });
+    const slotId = new Map(slots.map((s) => [key(s.name), s.id]));
+    // Time slots named in the file but not in this menu are added as "all day" (hours set later in POS Layout).
+    const notes: string[] = [];
+    let slotSort = await nextSortOrder(slots);
+    for (const c of plan.categories)
+      for (const i of c.items)
+        for (const t of i.timeSlots)
+          if (!slotId.has(key(t))) {
+            const created = await rec.create<{ id: string }>("posTimeSlot", { storeId, name: t, days: [0, 1, 2, 3, 4, 5, 6], start: "00:00", end: "00:00", sortOrder: slotSort++ });
+            slotId.set(key(t), created.id);
+            stats.timeSlots++;
+            notes.push(`Time slot "${t}" isn't in this menu yet, so it's added as all day. Set its days and hours in POS Layout → Time slots.`);
+          }
+
+    if (mode === "replace") {
+      const cats = await tx.category.findMany({ where: { storeId }, include: { _count: { select: { items: true } } } });
+      const groups = await tx.modifierGroup.findMany({ where: { storeId }, select: { id: true } });
+      stats.removed = { categories: cats.length, items: cats.reduce((n, c) => n + c._count.items, 0), groups: groups.length };
+      if (dry) {
+        await tx.category.deleteMany({ where: { storeId } });
+        await tx.modifierGroup.deleteMany({ where: { storeId } });
+      } else {
+        for (const c of cats) await rec.delete("category", c.id);
+        for (const g of groups) if (await tx.modifierGroup.findUnique({ where: { id: g.id }, select: { id: true } })) await rec.delete("modifierGroup", g.id);
+      }
+    }
+
+    // Modifier groups (shared) and their modifiers.
+    const groupRows = await tx.modifierGroup.findMany({ where: { storeId }, include: { modifiers: true } });
+    const groupId = new Map<string, string>(); // plan name key → id
+    for (const g of plan.groups) {
+      const row = groupRows.find((x) => key(x.name) === key(g.name));
+      if (!row) {
+        const created = await rec.create<{ id: string }>("modifierGroup", {
+          storeId,
+          name: g.name,
+          minSelect: g.min ?? 0,
+          maxSelect: g.max === undefined ? null : g.max,
+          allowedPrefixes: g.prefixes ?? [],
+        });
+        for (const [i, m] of g.modifiers.entries())
+          await rec.create("modifier", { groupId: created.id, name: m.name, priceCents: m.priceCents ?? 0, inStock: m.inStock ?? true, sortOrder: i });
+        groupId.set(key(g.name), created.id);
+        stats.groups.added++;
+        stats.modifiers.added += g.modifiers.length;
+        continue;
+      }
+      groupId.set(key(g.name), row.id);
+      let touched = false;
+      const patch: Data = {};
+      if (g.min !== null && g.min !== row.minSelect) patch.minSelect = g.min;
+      if (g.max !== undefined && g.max !== row.maxSelect) patch.maxSelect = g.max;
+      if (g.prefixes !== null && JSON.stringify(g.prefixes) !== JSON.stringify(row.allowedPrefixes)) patch.allowedPrefixes = g.prefixes;
+      if (Object.keys(patch).length) {
+        await rec.update("modifierGroup", row.id, patch);
+        touched = true;
+      }
+      let nextSort = await nextSortOrder(row.modifiers);
+      for (const m of g.modifiers) {
+        const mod = row.modifiers.find((x) => key(x.name) === key(m.name));
+        if (!mod) {
+          await rec.create("modifier", { groupId: row.id, name: m.name, priceCents: m.priceCents ?? 0, inStock: m.inStock ?? true, sortOrder: nextSort++ });
+          stats.modifiers.added++;
+          touched = true;
+          continue;
+        }
+        const mp: Data = {};
+        if (m.priceCents !== null && m.priceCents !== mod.priceCents) mp.priceCents = m.priceCents;
+        if (m.inStock !== null && m.inStock !== mod.inStock) mp.inStock = m.inStock;
+        if (Object.keys(mp).length) {
+          await rec.update("modifier", mod.id, mp);
+          stats.modifiers.updated++;
+          touched = true;
+        }
+      }
+      if (touched) stats.groups.updated++;
+    }
+
+    // Categories, items and their group links.
+    const cats = await tx.category.findMany({ where: { storeId }, include: { items: { include: { groupLinks: true } } } });
+    let nextCatSort = await nextSortOrder(cats);
+    const itemIdOf = new Map<string, string>(); // `${category}|${item}` keys → id
+    for (const c of plan.categories) {
+      let cat = cats.find((x) => key(x.name) === key(c.name));
+      if (!cat) {
+        const created = await rec.create<{ id: string }>("category", { storeId, name: c.name, sortOrder: nextCatSort++ });
+        cat = { ...(await tx.category.findUniqueOrThrow({ where: { id: created.id } })), items: [] };
+        stats.categories.added++;
+      } else stats.categories.existing++;
+      let nextItemSort = await nextSortOrder(cat.items);
+      for (const i of c.items) {
+        const timeSlotIds = i.timeSlots.map((t) => slotId.get(key(t))!);
+        let row = cat.items.find((x) => key(x.name) === key(i.name));
+        if (!row) {
+          const created = await rec.create<{ id: string }>("item", {
+            categoryId: cat.id,
+            name: i.name,
+            priceCents: i.priceCents,
+            description: i.description,
+            imageUrl: i.imageUrl,
+            color: i.color,
+            posName: i.posName,
+            posHidden: i.posHidden ?? false,
+            timeSlotIds,
+            sortOrder: nextItemSort++,
+          });
+          row = { ...(await tx.item.findUniqueOrThrow({ where: { id: created.id } })), groupLinks: [] };
+          stats.items.added++;
+        } else {
+          const p: Data = {};
+          if (i.priceCents !== row.priceCents) p.priceCents = i.priceCents;
+          if (i.description !== null && i.description !== row.description) p.description = i.description;
+          if (i.imageUrl !== null && i.imageUrl !== row.imageUrl) p.imageUrl = i.imageUrl;
+          if (i.color !== null && i.color !== row.color) p.color = i.color;
+          if (i.posName !== null && i.posName !== row.posName) p.posName = i.posName;
+          if (i.posHidden !== null && i.posHidden !== row.posHidden) p.posHidden = i.posHidden;
+          if (timeSlotIds.length && JSON.stringify(timeSlotIds) !== JSON.stringify(row.timeSlotIds)) p.timeSlotIds = timeSlotIds;
+          if (Object.keys(p).length) {
+            await rec.update("item", row.id, p);
+            stats.items.updated++;
+          }
+        }
+        itemIdOf.set(`${key(c.name)}|${key(i.name)}`, row.id);
+        let nextLinkSort = await nextSortOrder(row.groupLinks);
+        for (const gName of i.groups) {
+          const gid = groupId.get(key(gName))!;
+          if (row.groupLinks.some((l) => l.groupId === gid)) continue;
+          await rec.create("itemGroupLink", { itemId: row.id, groupId: gid, sortOrder: nextLinkSort++ });
+          stats.links++;
+        }
+      }
+    }
+
+    // "This item only" prices / hidden modifiers (never touches the shared Modifier rows).
+    for (const o of plan.overrides) {
+      const itemId = itemIdOf.get(`${key(o.category)}|${key(o.item)}`)!;
+      const gid = groupId.get(key(o.group))!;
+      const link = await tx.itemGroupLink.findUniqueOrThrow({ where: { itemId_groupId: { itemId, groupId: gid } } });
+      const mod = (await tx.modifier.findMany({ where: { groupId: gid } })).find((m) => key(m.name) === key(o.modifier))!;
+      await writeModOverride(tx, rec, link.id, mod, o.hidden ? { hidden: true } : { priceCentsOverride: o.priceCents! });
+      stats.overrides++;
+    }
+    return { stats, problems: [], notes };
+  }
+
+  function importSummary(s: ImportStats, mode: ImportMode) {
+    const n = (v: number, w: string) => `${v} ${w}${v === 1 ? "" : "s"}`;
+    const parts = [
+      `${n(s.items.added, "item")} added${s.items.updated ? `, ${s.items.updated} updated` : ""}`,
+      `${n(s.groups.added, "modifier group")} added${s.groups.updated ? `, ${s.groups.updated} updated` : ""}`,
+    ];
+    if (s.categories.added) parts.unshift(`${s.categories.added} new categor${s.categories.added === 1 ? "y" : "ies"}`);
+    if (s.overrides) parts.push(n(s.overrides, "this-item-only change"));
+    if (s.timeSlots) parts.push(n(s.timeSlots, "time slot") + " added (all day)");
+    return `Imported menu from CSV (${mode === "replace" ? "replaced the whole menu" : "add & update"}): ${parts.join(", ")}`;
+  }
+
+  /** Check an import without saving anything: the same steps inside a transaction that is rolled back. */
+  async function previewImport(storeId: string, plan: MenuPlan, mode: ImportMode): Promise<ImportReport | ChangeFail> {
+    class Rollback extends Error {
+      constructor(public report: ImportReport) {
+        super("rollback");
+      }
+    }
+    try {
+      await db.$transaction(async (tx) => {
+        throw new Rollback(await applyImport(tx, new Recorder(tx), storeId, plan, mode, true));
+      }, { timeout: 120_000, maxWait: 10_000 });
+      throw new Error("unreachable");
+    } catch (e) {
+      if (e instanceof Rollback) return e.report;
+      if (e instanceof ChangeError) return { ok: false, error: e.message };
+      throw e;
+    }
+  }
+
+  /** Import a plan into a menu as ONE change (undo puts the menu back exactly). */
+  function importMenu(storeId: string, plan: MenuPlan, mode: ImportMode) {
+    let report: ImportReport | null = null;
+    return run(
+      async (tx, rec) => {
+        report = await applyImport(tx, rec, storeId, plan, mode, false);
+        if (report.problems.length) throw new ChangeError(report.problems[0]);
+        return { storeId, summary: importSummary(report.stats, mode), scope: "all" };
+      },
+      { timeout: 180_000 },
+    ).then((r) => (r.ok && report ? { ...r, stats: report.stats } : r));
+  }
+
   // ----- Menus (stores) -----
   // Creating, duplicating and deleting a whole menu are not menu edits inside a menu, so they write no
   // ChangeLog row (there is no menu yet / any more to log against). Renaming is a normal, undoable change.
@@ -1894,6 +2126,8 @@ export function createChangeEngine(db: DB) {
     createShortcut,
     updateShortcut,
     deleteShortcut,
+    previewImport,
+    importMenu,
     createStore,
     renameStore,
     duplicateStore,

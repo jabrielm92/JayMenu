@@ -70,7 +70,7 @@ export function SectionSwitch({ full }: { full?: boolean }) {
 export function NavLinks() {
   const { path, links, hrefOf } = useStoreNav();
   return (
-    <nav className="hidden gap-1 md:flex">
+    <nav className="hidden min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] md:flex">
       {links.map((l) => (
         <Link
           key={l.href}
@@ -91,7 +91,7 @@ export function NavLinks() {
 /** Phones: section switch under the top bar. */
 export function MobileSectionBar() {
   return (
-    <div className="shrink-0 border-b px-3 py-1.5 md:hidden">
+    <div className="shrink-0 border-b px-3 py-1.5 xl:hidden">
       <SectionSwitch full />
     </div>
   );
@@ -123,9 +123,9 @@ export function BottomNav() {
 export function SectionAction() {
   const { storeId } = useStoreNav();
   return (
-    <Link href={`/order/${storeId}`} aria-label="Open order screen" className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
-      <MonitorIcon className="size-4 sm:hidden" />
-      <span className="hidden sm:inline">Order screen</span>
+    <Link href={`/order/${storeId}`} aria-label="Open order screen" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
+      <MonitorIcon className="size-4 xl:hidden" />
+      <span className="hidden xl:inline">Order screen</span>
     </Link>
   );
 }

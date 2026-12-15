@@ -10,7 +10,7 @@ export default function StoreLayout({ children, params }: LayoutProps<"/stores/[
         <Suspense fallback={<div className="h-14 border-b" />}>
           <TopBar params={params} />
         </Suspense>
-        <Suspense fallback={<div className="h-11 shrink-0 border-b md:hidden" />}>
+        <Suspense fallback={<div className="h-11 shrink-0 border-b xl:hidden" />}>
           <MobileSectionBar />
         </Suspense>
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>

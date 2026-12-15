@@ -55,9 +55,17 @@ A restaurant menu editor where modifier groups are **shared templates** and ever
 
 To reset the demo data on Railway, run `npm run db:seed` from a Railway shell (this wipes and recreates Big Demo Diner).
 
-## Demo store
+## Menus and the demo store
 
-The site opens straight into **Big Demo Diner** (`/` redirects to `/stores/big-demo-diner/menu`).
+JayMenu holds any number of **menus**, each completely separate (items, modifier groups, order-screen layout, orders, publish history). **Menus** (`/stores`, or tap the menu name in the top bar → All menus) lists them with New menu, New menu from CSV, Rename, Duplicate (full copy to experiment on), Import / Export CSV and Delete (type the name to confirm).
+
+The menu you opened last is this device's **selected menu**: `/` opens its editor and `/order` its order screen (the POS app starts at `/order`). Switch with the menu name in the editor's top bar, or the menu name above the ticket on the order screen.
+
+### CSV import / export
+
+Menu name → **Import / Export CSV** (`/stores/{id}/import`). Two files: `items.csv` (Category, Item, Price, … Modifier Groups as `A | B`; a row with no Item gives its groups to every item in the category) and `modifiers.csv` (Group, Modifier, Price, Min, Max, In Stock, Prefixes, Only for Item for this-item-only prices or `hide`). Templates: `public/csv-templates/`. **Check files** shows problems by row and what would change (nothing saved); **Import** is one undoable change, a draft until you publish. Modes: Add & update (default, never deletes) or Replace whole menu. **Export this menu** writes the same two files.
+
+On a fresh database the app adds **Big Demo Diner** (only when there are no menus at all).
 
 
 - **Big Demo Diner** (`big-demo-diner`): a large Foodhub-style menu (12 categories, 72 items, 26 group modifiers; Add Cheese is shared by 25 items, Choice of Toast by 18, Choice of Meat by 15), with ~25 item-only customizations already applied. Defined in `prisma/big-demo-data.ts`.

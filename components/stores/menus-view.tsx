@@ -1,7 +1,7 @@
 "use client";
 
 /** The Menus page: every menu (store) with open / order screen / rename / duplicate / delete, and New menu. */
-import { CopyIcon, MonitorIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, FileSpreadsheetIcon, MonitorIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -24,7 +24,7 @@ export type MenuCard = {
 };
 
 type Ask =
-  | { kind: "new" }
+  | { kind: "new"; csv?: boolean }
   | { kind: "rename"; menu: MenuCard }
   | { kind: "duplicate"; menu: MenuCard }
   | { kind: "delete"; menu: MenuCard };
@@ -33,13 +33,17 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export function MenusView({ menus, selectedId }: { menus: MenuCard[]; selectedId: string | null }) {
   const [ask, setAsk] = useState<Ask | null>(null);
+  const router = useRouter();
 
   return (
     <div className="flex h-[calc(var(--dvh)*100)] flex-col">
       <header className="flex min-h-14 shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)]">
         <span className="font-semibold tracking-tight">JayMenu</span>
         <span className="text-sm text-muted-foreground">Menus</span>
-        <Button className="ml-auto" onClick={() => setAsk({ kind: "new" })}>
+        <Button variant="outline" className="ml-auto" onClick={() => setAsk({ kind: "new", csv: true })}>
+          <FileSpreadsheetIcon /> <span className="hidden sm:inline">New menu from</span> CSV
+        </Button>
+        <Button onClick={() => setAsk({ kind: "new" })}>
           <PlusIcon /> New menu
         </Button>
       </header>
@@ -65,6 +69,9 @@ export function MenusView({ menus, selectedId }: { menus: MenuCard[]; selectedId
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setAsk({ kind: "duplicate", menu: m })}>
                       <CopyIcon /> Duplicate
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => router.push(`/stores/${m.id}/import`)}>
+                      <FileSpreadsheetIcon /> Import / Export CSV
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={() => setAsk({ kind: "delete", menu: m })}>
@@ -124,16 +131,19 @@ function MenuDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     if (!r.ok) return void toast.error(r.error);
     toast.success(r.summary);
     onClose();
-    if (ask.kind === "new") router.push(`/stores/${r.storeId}/menu`);
+    if (ask.kind === "new") router.push(`/stores/${r.storeId}/${ask.csv ? "import" : "menu"}`);
   }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogTitle>{ask.kind === "new" && ask.csv ? "New menu from CSV" : copy.title}</DialogTitle>
           <DialogDescription>
-            {ask.kind === "new" && "An empty menu with the default order-screen look. Add categories and items in the editor (or import a CSV)."}
+            {ask.kind === "new" &&
+              (ask.csv
+                ? "Name the menu, then upload items.csv and modifiers.csv on the next screen. Other menus are not touched."
+                : "An empty menu with the default order-screen look. Add categories and items in the editor (or import a CSV).")}
             {ask.kind === "rename" && "You can undo this from Review & Publish."}
             {ask.kind === "duplicate" &&
               `A full copy of “${ask.menu.name}”: categories, items, modifier groups, this-item-only changes, order-screen layout, theme, pins and time slots. Orders and history are not copied. The copy starts unpublished.`}
@@ -159,7 +169,7 @@ function MenuDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
               Cancel
             </Button>
             <Button type="submit" variant={ask.kind === "delete" ? "destructive" : "default"} disabled={!ready || busy}>
-              {busy ? "Working…" : copy.button}
+              {busy ? "Working…" : ask.kind === "new" && ask.csv ? "Next: upload files" : copy.button}
             </Button>
           </DialogFooter>
         </form>

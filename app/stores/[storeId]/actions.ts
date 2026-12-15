@@ -6,7 +6,9 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/guard";
-import { changes, type ChangeResult, type Conflict, type PublishResult } from "@/lib/menu/changes";
+import { changes, type ChangeResult, type Conflict, type ImportStats, type PublishResult } from "@/lib/menu/changes";
+import { exportMenuCsv, parseMenuCsv, type CsvProblem, type MenuPlan } from "@/lib/menu/csv";
+import { getEditorData } from "@/lib/menu/queries";
 import { PREFIXES, PRICE_RULES } from "@/lib/order/prefixes";
 
 const id = z.string().min(1).max(64);
@@ -457,4 +459,47 @@ export async function getGroupPosConflictsAction(input: unknown) {
     })
     .parse(input);
   return changes().getGroupPosConflicts(d.groupId, d.field, d.value);
+}
+
+// ----- CSV import / export -----
+
+const csvInput = z.object({
+  storeId: id,
+  items: z.string().max(2_000_000, "The items file is too big (2 MB max)."),
+  modifiers: z.string().max(2_000_000, "The modifiers file is too big (2 MB max)."),
+  mode: z.enum(["merge", "replace"]),
+});
+
+export type ImportCheckResult =
+  | { ok: true; errors: CsvProblem[]; warnings: CsvProblem[]; problems: string[]; notes: string[]; stats: ImportStats | null; plan: MenuPlan }
+  | Fail;
+
+/** Read and check both files, then dry-run the import (nothing is saved). */
+export async function checkImportAction(input: unknown): Promise<ImportCheckResult> {
+  await requireAdmin();
+  const parsed = csvInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  const d = parsed.data;
+  const { plan, errors, warnings } = parseMenuCsv(d.items, d.modifiers);
+  if (errors.length) return { ok: true, errors, warnings, problems: [], notes: [], stats: null, plan };
+  const report = await changes().previewImport(d.storeId, plan, d.mode);
+  if ("ok" in report) return report;
+  return { ok: true, errors, warnings, problems: report.problems, notes: report.notes, stats: report.stats, plan };
+}
+
+export async function importMenuAction(input: unknown) {
+  return act(csvInput, input, async (d) => {
+    const { plan, errors } = parseMenuCsv(d.items, d.modifiers);
+    if (errors.length) return { ok: false, error: `Fix the files first (${errors.length} problem${errors.length === 1 ? "" : "s"}).` };
+    return changes().importMenu(d.storeId, plan, d.mode);
+  });
+}
+
+/** The menu's working copy as the two CSV files. */
+export async function exportMenuAction(input: unknown) {
+  await requireAdmin();
+  const d = z.object({ storeId: id }).parse(input);
+  const data = await getEditorData(d.storeId);
+  if (!data) return { ok: false as const, error: "Menu not found." };
+  return { ok: true as const, storeName: data.storeName, ...exportMenuCsv(data.menu, data.templates, data.timeSlots) };
 }
