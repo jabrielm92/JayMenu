@@ -141,7 +141,8 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
         totalCents: ticketTotal(saved),
         lines: saved.lines.map((l) => ({ ...l, modifiers: l.mods })),
       });
-      if (!p.ok) toast.error(`Order #${r.number} saved but not printed: ${p.message}`);
+      if (p.ok) toast.success(`Order #${r.number} printed`);
+      else toast.error(`Order #${r.number} saved but not printed: ${p.message}`, { duration: 10_000 });
     }
   };
 

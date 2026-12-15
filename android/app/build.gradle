@@ -11,8 +11,8 @@ android {
         minSdk 26
         targetSdk 35
         // Bump both for every APK you hand out (the download page shows versionName).
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
         // The JayMenu server the app opens; can be changed on the device in App settings.
         buildConfigField "String", "DEFAULT_SERVER", "\"https://jaymenu-production.up.railway.app\""
         buildConfigField "String", "DEFAULT_START", "\"/order/big-demo-diner\""

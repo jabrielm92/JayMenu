@@ -58,7 +58,14 @@ final class JsBridge {
             activity.sendResult(requestId, false, "Bad print data");
             return;
         }
-        printers.print(target, data, (ok, msg) -> activity.sendResult(requestId, ok, msg));
+        // Same thread as the Test print buttons (the bridge thread is a background thread).
+        activity.runOnUiThread(() -> {
+            try {
+                printers.print(target, data, (ok, msg) -> activity.sendResult(requestId, ok, msg));
+            } catch (Throwable e) {
+                activity.sendResult(requestId, false, "App error: " + e);
+            }
+        });
     }
 
     @JavascriptInterface

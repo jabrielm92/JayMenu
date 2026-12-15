@@ -56,8 +56,21 @@ function call(start: (b: Bridge, id: string) => void): Promise<PrintResult> {
   };
   const id = Math.random().toString(36).slice(2);
   return new Promise((resolve) => {
-    pending.set(id, resolve);
-    start(b, id);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      resolve({ ok: false, message: "The printer didn't answer. Check it's on and has paper, then try again." });
+    }, 15_000);
+    pending.set(id, (r) => {
+      clearTimeout(timer);
+      resolve(r);
+    });
+    try {
+      start(b, id);
+    } catch (e) {
+      clearTimeout(timer);
+      pending.delete(id);
+      resolve({ ok: false, message: `POS app error: ${e instanceof Error ? e.message : String(e)}` });
+    }
   });
 }
 
@@ -65,7 +78,9 @@ function call(start: (b: Bridge, id: string) => void): Promise<PrintResult> {
 export function nativePrint(target: PrintTarget, data: Uint8Array): Promise<PrintResult> {
   let s = "";
   for (const byte of data) s += String.fromCharCode(byte);
-  return call((b, id) => b.print(id, target, btoa(s)));
+  // App 1.0 has no printer list / "default": it only knows "builtin".
+  const t = target === "default" && (posAppInfo()?.versionCode ?? 1) < 2 ? "builtin" : target;
+  return call((b, id) => b.print(id, t, btoa(s)));
 }
 
 /** The app's own test page. */

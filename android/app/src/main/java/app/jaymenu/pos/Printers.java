@@ -68,15 +68,22 @@ final class Printers {
             reply(done, false, "Built-in printer not found (is this a Sunmi device?)");
             return;
         }
+        // Answer exactly once: the first printer callback, an error, or (if the printer service never
+        // calls back) "sent" after a few seconds.
+        java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Done once = (ok, msg) -> {
+            if (answered.compareAndSet(false, true)) reply(done, ok, msg);
+        };
         try {
             s.sendRAWData(data, new InnerResultCallback() {
-                @Override public void onRunResult(boolean ok) { reply(done, ok, ok ? "Printed" : "Built-in printer did not print"); }
+                @Override public void onRunResult(boolean ok) { once.done(ok, ok ? "Printed on the built-in printer" : "Built-in printer did not print"); }
                 @Override public void onReturnString(String result) {}
-                @Override public void onRaiseException(int code, String msg) { reply(done, false, "Built-in printer: " + msg + " (" + code + ")"); }
-                @Override public void onPrintResult(int code, String msg) {}
+                @Override public void onRaiseException(int code, String msg) { once.done(false, "Built-in printer: " + msg + " (" + code + ")"); }
+                @Override public void onPrintResult(int code, String msg) { once.done(code == 0, code == 0 ? "Printed on the built-in printer" : "Built-in printer: " + msg); }
             });
+            main.postDelayed(() -> once.done(true, "Sent to the built-in printer"), 8000);
         } catch (Throwable e) {
-            reply(done, false, "Built-in printer: " + e.getMessage());
+            once.done(false, "Built-in printer: " + e);
         }
     }
 

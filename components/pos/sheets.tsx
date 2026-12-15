@@ -70,7 +70,7 @@ export function RecentOrders({ storeId, storeName, onClose }: { storeId: string;
                 onClick={async () => {
                   const r = await printOrder({ ...o, storeName });
                   if (r.ok) toast.success(`Order #${o.number} sent to the printer`);
-                  else toast.error(r.message);
+                  else toast.error(`Order #${o.number} not printed: ${r.message}`, { duration: 10_000 });
                 }}
                 className="min-h-[40px] rounded-md border border-[var(--pos-border)] px-4 text-sm font-semibold hover:bg-[var(--pos-soft)]"
               >
