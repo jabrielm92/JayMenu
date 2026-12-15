@@ -2,7 +2,7 @@
 
 /** Group Library (7.5): all templates with usage, template editor, and Where-used list. */
 import { MenuDataProvider } from "@/components/editor/menu-data";
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { CombineIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { EditorData } from "@/lib/menu/queries";
@@ -10,6 +10,7 @@ import type { TimeSlot } from "@/lib/order/timeslots";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CombineGroupsDialog } from "./combine-groups-dialog";
 import { CreateGroupDialog } from "./create-group-dialog";
 import { TemplateEditor } from "./template-editor";
 
@@ -28,6 +29,7 @@ export function GroupLibrary({ data }: { data: EditorData & { timeSlots?: TimeSl
   const [type, setType] = useState<string | null>(null);
   const types = [...new Set(templates.map((t) => t.type ?? "untagged"))].sort();
   const [creating, setCreating] = useState(false);
+  const [combining, setCombining] = useState(false);
   const q = search.trim().toLowerCase();
   const list = templates
     .filter((t) => !type || (t.type ?? "untagged") === type)
@@ -44,6 +46,9 @@ export function GroupLibrary({ data }: { data: EditorData & { timeSlots?: TimeSl
             <SearchIcon className="absolute top-2 left-2 size-4 text-muted-foreground" />
             <Input placeholder="Search modifier groups or modifiers…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 pl-8" />
           </div>
+          <Button size="sm" variant="outline" onClick={() => setCombining(true)} aria-label="Combine modifier groups">
+            <CombineIcon /> <span className="hidden sm:inline">Combine</span>
+          </Button>
           <Button size="sm" onClick={() => setCreating(true)}>
             <PlusIcon /> <span className="hidden sm:inline">New modifier group</span><span className="sm:hidden">New</span>
           </Button>
@@ -93,6 +98,7 @@ export function GroupLibrary({ data }: { data: EditorData & { timeSlots?: TimeSl
         )}
       </section>
       <CreateGroupDialog storeId={storeId} open={creating} onOpenChange={setCreating} />
+      <CombineGroupsDialog storeId={storeId} open={combining} onOpenChange={setCombining} />
     </div>
     </MenuDataProvider>
   );

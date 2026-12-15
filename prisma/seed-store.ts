@@ -186,9 +186,11 @@ export async function applyPosSetup(prisma: PrismaClient, spec: StoreSpec) {
 
   // Modifier groups: create missing ones; set type/prefixes where never set.
   const groupIds = new Map<string, string>();
+  const newGroups = new Set<string>();
   for (const g of spec.groups) {
     let row = await prisma.modifierGroup.findFirst({ where: { storeId, name: g.name } });
     if (!row) {
+      newGroups.add(g.name);
       row = await prisma.modifierGroup.create({
         data: {
           storeId,
@@ -261,13 +263,16 @@ export async function applyPosSetup(prisma: PrismaClient, spec: StoreSpec) {
     }
   }
 
-  // Mod Bar pins: only if the store has none yet.
-  if (spec.pins?.length && (await prisma.modBarPin.count({ where: { storeId } })) === 0) {
+  // Mod Bar pins: all of them if the store has none yet; otherwise only pins of groups added just now
+  // (so a pin the owner removed is never put back).
+  const firstTime = (await prisma.modBarPin.count({ where: { storeId } })) === 0;
+  if (spec.pins?.length) {
     const cats = await prisma.category.findMany({ where: { storeId } });
     for (const pin of spec.pins) {
       const categoryId = pin.category === null ? null : (cats.find((c) => c.name === pin.category)?.id ?? undefined);
       if (categoryId === undefined) continue;
       for (const [i, g] of pin.groups.entries()) {
+        if (!firstTime && !newGroups.has(g)) continue;
         const groupId = groupIds.get(g);
         if (groupId) await prisma.modBarPin.create({ data: { storeId, categoryId, groupId, sortOrder: i } });
       }

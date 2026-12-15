@@ -34,7 +34,8 @@ describe("Big Demo Diner seed", () => {
     const busiest = Math.max(...summary.map((t) => t.usedBy));
     expect(busiest).toBeGreaterThanOrEqual(15);
     expect(summary.filter((t) => t.usedBy >= 10).length).toBeGreaterThanOrEqual(4);
-    expect(summary.every((t) => t.usedBy > 0)).toBe(true);
+    // Condiments is a library group: used from the Mod Bar / its category key, not linked to items.
+    expect(summary.filter((t) => t.name !== "Condiments").every((t) => t.usedBy > 0)).toBe(true);
   });
 
   it("every group resolves without validation warnings", () => {
@@ -107,5 +108,29 @@ describe("order-screen setup", () => {
     expect(settings).toMatchObject({ background: "#000000", themeVersion: 2 }); // owner's settings kept
     expect(await db.item.count({ where: { category: { storeId: BIG_DEMO_STORE_ID, name: "Pizza" } } })).toBe(5);
     expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } })).toBeGreaterThan(20);
+  });
+
+  it("adds Condiments (group, category key, pin on every Mod Bar) to an existing database once", async () => {
+    await seedBigDemo(db, { quiet: true });
+    const { upgradeBigDemoPos } = await import("./big-demo-data");
+    const condiments = await db.modifierGroup.findFirstOrThrow({ where: { storeId: BIG_DEMO_STORE_ID, name: "Condiments" }, include: { modifiers: true } });
+    expect(condiments.allowedPrefixes).toEqual(["No", "Lite", "Extra", "Side"]);
+    expect(condiments.modifiers.map((m) => m.name)).toEqual(expect.arrayContaining(["Ketchup", "Mayo", "Mustard", "Salt", "Pepper"]));
+    expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID, categoryId: null, groupId: condiments.id } })).toBe(1);
+    expect((await db.category.findFirstOrThrow({ where: { storeId: BIG_DEMO_STORE_ID, name: "Condiments" } })).modGroupId).toBe(condiments.id);
+
+    // Older database: no Condiments yet, other pins exist.
+    await db.category.deleteMany({ where: { storeId: BIG_DEMO_STORE_ID, name: "Condiments" } });
+    await db.modifierGroup.delete({ where: { id: condiments.id } });
+    const pins = await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } });
+    await upgradeBigDemoPos(db);
+    const added = await db.modifierGroup.findFirstOrThrow({ where: { storeId: BIG_DEMO_STORE_ID, name: "Condiments" } });
+    expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } })).toBe(pins + 1);
+    expect((await db.category.findFirstOrThrow({ where: { storeId: BIG_DEMO_STORE_ID, name: "Condiments" } })).modGroupId).toBe(added.id);
+
+    // A pin the owner removed is not put back.
+    await db.modBarPin.deleteMany({ where: { groupId: added.id } });
+    await upgradeBigDemoPos(db);
+    expect(await db.modBarPin.count({ where: { storeId: BIG_DEMO_STORE_ID } })).toBe(pins);
   });
 });

@@ -67,6 +67,24 @@ export function PosSettingsPanel({ storeId, settings }: { storeId: string; setti
               </button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="w-36 text-muted-foreground">Category bar position</span>
+            {(
+              [
+                ["bottom", "Bottom (items on top)"],
+                ["top", "Top (items below)"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => save({ barPosition: v })}
+                className={cn("h-8 rounded-md border px-3", settings.barPosition === v ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <NumberSelect label="Category bar rows" value={settings.barRows} min={1} max={6} onPick={(n) => save({ barRows: n })} />
           <NumberSelect label="Category bar columns" value={settings.barCols} min={3} max={10} onPick={(n) => save({ barCols: n })} />
           <NumberSelect label="Item grid columns" value={settings.gridCols} min={3} max={10} onPick={(n) => save({ gridCols: n })} />

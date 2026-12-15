@@ -70,8 +70,8 @@ export function PublishView({ storeId, pending, versions }: { storeId: string; p
             <Button onClick={publish} disabled={!canPublish || publishing}>
               {publishing ? "Publishing…" : `Publish${pending.length ? ` ${pending.length} change${pending.length === 1 ? "" : "s"}` : ""}`}
             </Button>
-            <Link href={`/stores/${storeId}/preview`} className="text-sm text-muted-foreground hover:underline">
-              Preview draft first →
+            <Link href={`/order/${storeId}?preview=1`} className="text-sm text-muted-foreground hover:underline">
+              Try the edits on the order screen first →
             </Link>
           </div>
         </div>

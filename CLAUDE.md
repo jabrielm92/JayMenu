@@ -26,7 +26,9 @@
 - Order-screen customization: settings JSON on Store (`lib/order/settings.ts`, theme via CSS vars in `components/pos/theme.tsx`); time slots (`lib/order/timeslots.ts`, ids stored in `timeSlotIds[]` arrays); `posHidden`/`posName`/`posColor`/`posPopup` fields; `GridShortcut`. All edited through `lib/menu/changes.ts`.
 - Order screen = same shared → this-item-only model as the editor: per-item order-screen values live on `ModifierOverride` (posName/posColor/posHiddenOverride) and `ItemGroupLink` (prefixes / prefixPriceRules / posColor overrides); the resolver returns effective values + `posOverridden`. `setModifierPos` / `setGroupPosSettings` take a Scope like `setModifierField`.
 - The register (`/order`) reads the latest PUBLISHED snapshot (`getOrderScreenData` in `lib/order/pos-data.ts`, rebuilt via `storeInputFromRaw`), stock live; `?preview=1` = working copy. POS Layout and the editors always use the draft.
-- `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits.
+- Tickets/saved orders carry `categoryName` (OrderLine) and `groupName` (OrderLineModifier) for kitchen headings (`byCategory` / `byGroup` in `lib/order/ticket.ts`). Halves are plain `1/2 X` (no 1st/2nd).
+- `assignGroup` (items + whole categories) and `combineGroups` (new named group, optional replace) live in `lib/menu/changes.ts`; UI in `components/groups/{assign-targets,assign-group-dialog,combine-groups-dialog}.tsx`.
+- `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits (pins: all on first run, later only for groups it just created — e.g. Condiments).
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 
 @AGENTS.md

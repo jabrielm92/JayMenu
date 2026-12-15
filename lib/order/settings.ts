@@ -4,6 +4,7 @@
  */
 
 export type TextSize = "sm" | "md" | "lg";
+export type BarPosition = "bottom" | "top";
 
 export type PosSettings = {
   /** Screen background; panels / text / borders are derived from it (light or dark). */
@@ -21,6 +22,8 @@ export type PosSettings = {
   barCols: number;
   /** Item grid columns when a category doesn't set its own */
   gridCols: number;
+  /** Category bar under the items (default) or above them. */
+  barPosition: BarPosition;
   /** Bumped when default look changes (used once by start-up to clear old seeded colors) */
   themeVersion?: number;
 };
@@ -38,6 +41,7 @@ export const DEFAULT_POS_SETTINGS: PosSettings = {
   barRows: 3,
   barCols: 6,
   gridCols: 6,
+  barPosition: "bottom",
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -54,6 +58,7 @@ export function readPosSettings(json: unknown): PosSettings {
   s.barRows = clampInt(j.barRows, 1, 6) ?? s.barRows;
   s.barCols = clampInt(j.barCols, 3, 10) ?? s.barCols;
   s.gridCols = clampInt(j.gridCols, 3, 10) ?? s.gridCols;
+  if (j.barPosition === "top" || j.barPosition === "bottom") s.barPosition = j.barPosition;
   if (typeof j.themeVersion === "number") s.themeVersion = j.themeVersion;
   return s;
 }

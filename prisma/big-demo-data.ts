@@ -268,6 +268,22 @@ const PIZZA: CategorySpec = {
   ],
 };
 
+/** Condiments for any item (sandwiches, burgers, fries…): No / Lite / Extra / Side on each. */
+const CONDIMENTS: GroupSpec = {
+  name: "Condiments",
+  min: 0,
+  max: null,
+  type: "condiment",
+  prefixes: ["No", "Lite", "Extra", "Side"],
+  options: [
+    ["Ketchup", 0], ["Mayo", 0], ["Mustard", 0], ["Honey Mustard", 0], ["Salt", 0], ["Pepper", 0], ["Hot Sauce", 0],
+    ["BBQ Sauce", 0], ["Ranch", 0], ["Relish", 0], ["Tartar Sauce", 0], ["Oil & Vinegar", 0], ["Russian Dressing", 0], ["Butter", 0],
+  ],
+};
+
+/** "Condiments" key on the category bar: its grid is the Condiments modifiers, applied to the selected line. */
+const CONDIMENT_MODS: CategorySpec = { name: "Condiments", bar: [3, 3], modGroup: "Condiments", items: [] };
+
 /** Like the old POS "Sand Mods" key: its grid is the Sandwich Toppings modifiers, applied to the selected line. */
 const SANDWICH_MODS: CategorySpec = { name: "Sandwich Mods", bar: [1, 5], modGroup: "Sandwich Toppings", items: [] };
 
@@ -318,12 +334,14 @@ const PINS = [
   { category: "Sides", groups: ["Dipping Sauce"] },
   { category: "Beverages", groups: ["Drink Size", "Milk Choice", "Coffee Extras"] },
   { category: "Kids Menu", groups: ["Kids Drink"] },
+  // On every category's Mod Bar.
+  { category: null, groups: ["Condiments"] },
 ];
 
 export const BIG_DEMO: StoreSpec = {
   ...BASE,
-  groups: [...BASE.groups.map((g) => ({ ...g, ...GROUP_POS[g.name] })), ...PIZZA_GROUPS],
-  categories: [...BASE.categories.map((c) => ({ ...c, ...CATEGORY_POS[c.name] })), PIZZA, SANDWICH_MODS],
+  groups: [...BASE.groups.map((g) => ({ ...g, ...GROUP_POS[g.name] })), ...PIZZA_GROUPS, CONDIMENTS],
+  categories: [...BASE.categories.map((c) => ({ ...c, ...CATEGORY_POS[c.name] })), PIZZA, SANDWICH_MODS, CONDIMENT_MODS],
   pins: PINS,
   legacyColors: LEGACY_SEED_COLORS,
 };

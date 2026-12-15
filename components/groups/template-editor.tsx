@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronLeftIcon, CopyIcon, ExternalLinkIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, CopyIcon, ExternalLinkIcon, LayersIcon, Trash2Icon, XIcon } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { deleteGroupAction } from "@/app/stores/[storeId]/actions";
 import { InlineEdit } from "@/components/editor/inline-edit";
@@ -8,6 +9,7 @@ import { AddOptionForm } from "@/components/menu/add-option-form";
 import { MinMaxEdit } from "@/components/menu/min-max-edit";
 import { OptionRow } from "@/components/menu/option-row";
 import { useCopy } from "@/components/menu/use-copy";
+import { AssignGroupDialog } from "./assign-group-dialog";
 import { PosSettings } from "./pos-settings";
 import { useGroupEdits } from "@/components/menu/use-group-edits";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +21,7 @@ export function TemplateEditor({ storeId, template, onClose }: { storeId: string
   const edits = useGroupEdits(template);
   const { run, confirm } = edits;
   const copy = useCopy(template);
+  const [assigning, setAssigning] = useState(false);
 
   return (
     <div className="flex h-full flex-col">
@@ -36,7 +39,10 @@ export function TemplateEditor({ storeId, template, onClose }: { storeId: string
         />
         <div className="flex w-full items-center gap-2 sm:w-auto">
         <Badge variant="secondary">Shared template</Badge>
-        <Button variant="outline" size="sm" className="ml-auto sm:ml-0" onClick={() => copy.copyGroup()}>
+        <Button variant="outline" size="sm" className="ml-auto sm:ml-0" onClick={() => setAssigning(true)}>
+          <LayersIcon /> Assign
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => copy.copyGroup()}>
           <CopyIcon /> Copy to items
         </Button>
         <Button
@@ -122,6 +128,7 @@ export function TemplateEditor({ storeId, template, onClose }: { storeId: string
           )}
         </section>
       </div>
+      <AssignGroupDialog template={template} open={assigning} onOpenChange={setAssigning} />
     </div>
   );
 }

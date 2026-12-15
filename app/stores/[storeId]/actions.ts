@@ -139,6 +139,28 @@ export async function linkGroupAction(input: unknown) {
   return act(z.object({ itemIds: z.array(id).min(1), groupId: id }), input, (d) => changes().linkGroup(d.itemIds, d.groupId));
 }
 
+const assignTarget = z.object({ itemIds: z.array(id).max(1000), categoryIds: z.array(id).max(200) });
+
+export async function assignGroupAction(input: unknown) {
+  return act(z.object({ groupId: id, target: assignTarget }), input, (d) => changes().assignGroup(d.groupId, d.target));
+}
+
+export async function combineGroupsAction(input: unknown) {
+  return act(
+    z.object({
+      storeId: id,
+      groupIds: z.array(id).min(2).max(20),
+      name,
+      minSelect: z.number().int().min(0).max(99),
+      maxSelect: z.number().int().min(1).max(99).nullable(),
+      target: assignTarget,
+      replace: z.boolean(),
+    }),
+    input,
+    (d) => changes().combineGroups(d.storeId, d),
+  );
+}
+
 export async function unlinkGroupAction(input: unknown) {
   return act(z.object({ linkId: id }), input, (d) => changes().unlinkGroup(d.linkId));
 }
@@ -350,6 +372,7 @@ export async function setPosSettingsAction(input: unknown) {
         textSize: z.enum(["sm", "md", "lg"]).optional(),
         barRows: z.number().int().min(1).max(6).optional(),
         barCols: z.number().int().min(3).max(10).optional(),
+        barPosition: z.enum(["bottom", "top"]).optional(),
         gridCols: z.number().int().min(3).max(10).optional(),
       }),
     }),

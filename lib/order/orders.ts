@@ -13,7 +13,7 @@ export async function saveOrder(db: DB, storeId: string, lines: TicketLine[]) {
     });
     for (const [li, l] of lines.entries()) {
       const line = await tx.orderLine.create({
-        data: { orderId: order.id, itemId: l.itemId, name: l.name, qty: l.qty, unitPriceCents: l.unitPriceCents, sortOrder: li },
+        data: { orderId: order.id, itemId: l.itemId, name: l.name, qty: l.qty, unitPriceCents: l.unitPriceCents, categoryName: l.categoryName ?? null, sortOrder: li },
       });
       const dbIds = new Map<string, string>();
       const ordered = [...l.mods.entries()].sort(([, a], [, b]) => Number(b.kind === "divider") - Number(a.kind === "divider"));
@@ -25,6 +25,7 @@ export async function saveOrder(db: DB, storeId: string, lines: TicketLine[]) {
             modifierId: m.modifierId,
             extraId: m.extraId,
             groupId: m.groupId,
+            groupName: m.groupName ?? null,
             name: m.name,
             prefix: m.prefix,
             priceCents: m.priceCents,

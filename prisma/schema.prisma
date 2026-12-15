@@ -266,6 +266,7 @@ model OrderLine {
   name           String
   qty            Int                 @default(1)
   unitPriceCents Int
+  categoryName   String? // snapshot: the item's category, printed as a heading for the kitchen
   sortOrder      Int                 @default(0)
   modifiers      OrderLineModifier[]
 }
@@ -278,6 +279,7 @@ model OrderLineModifier {
   modifierId      String? // shared modifier, if any (not a foreign key)
   extraId         String? // item-only modifier, if any
   groupId         String?
+  groupName       String? // snapshot: modifier group heading printed above its modifiers
   name            String
   prefix          String? // "No" | "Lite" | "Extra" | "Side" | "1/2" | "1/4"
   priceCents      Int       @default(0)

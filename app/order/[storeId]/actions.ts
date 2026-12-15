@@ -15,12 +15,21 @@ const mod = z.object({
   priceCents: cents,
   source: z.enum(["attached", "library"]),
   groupId: id.nullable(),
+  groupName: z.string().max(200).nullable().optional(),
   modifierId: id.nullable(),
   extraId: id.nullable(),
   parentDividerId: id.nullable(),
   part: z.number().int().min(1).max(4).nullable(),
 });
-const line = z.object({ id, itemId: id, name: z.string().min(1).max(200), unitPriceCents: cents, qty: z.number().int().min(1).max(99), mods: z.array(mod).max(200) });
+const line = z.object({
+  id,
+  itemId: id,
+  name: z.string().min(1).max(200),
+  unitPriceCents: cents,
+  qty: z.number().int().min(1).max(99),
+  mods: z.array(mod).max(200),
+  categoryName: z.string().max(200).nullable().optional(),
+});
 
 export async function saveOrderAction(input: unknown): Promise<{ ok: true; number: number } | { ok: false; error: string }> {
   await requireAdmin();

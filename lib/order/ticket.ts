@@ -20,16 +20,28 @@ export type TicketMod = {
   extraId: string | null;
   /** Legacy (older saved orders): the "1/2 with" divider row this sat under. New tickets don't use dividers. */
   parentDividerId: string | null;
-  /** Half (1–2) or quarter (1–4) for "1/2" / "1/4" toppings. */
+  /** Half (1–2) or quarter (1–4) — older orders only; new "1/2" toppings print as "1/2 Pepperoni". */
   part: number | null;
+  /** Modifier group heading printed above this modifier ("Pizza Toppings"). */
+  groupName?: string | null;
 };
 
-export type TicketLine = { id: string; itemId: string; name: string; unitPriceCents: number; qty: number; mods: TicketMod[] };
+export type TicketLine = {
+  id: string;
+  itemId: string;
+  name: string;
+  unitPriceCents: number;
+  qty: number;
+  mods: TicketMod[];
+  /** Category heading printed above the item ("Pizza"). */
+  categoryName?: string | null;
+};
 export type Ticket = { lines: TicketLine[]; selectedLineId: string | null };
 
 /** A modifier the user can tap, with everything needed to price it. */
 export type ModChoice = {
   groupId: string;
+  groupName?: string | null;
   modifierId: string | null;
   extraId: string | null;
   name: string;
@@ -42,8 +54,8 @@ export type IdGen = () => string;
 
 export const emptyTicket = (): Ticket => ({ lines: [], selectedLineId: null });
 
-export function addLine(t: Ticket, item: { id: string; name: string; priceCents: number }, newId: IdGen): Ticket {
-  const line: TicketLine = { id: newId(), itemId: item.id, name: item.name, unitPriceCents: item.priceCents, qty: 1, mods: [] };
+export function addLine(t: Ticket, item: { id: string; name: string; priceCents: number; categoryName?: string | null }, newId: IdGen): Ticket {
+  const line: TicketLine = { id: newId(), itemId: item.id, name: item.name, unitPriceCents: item.priceCents, qty: 1, mods: [], categoryName: item.categoryName ?? null };
   return { lines: [...t.lines, line], selectedLineId: line.id };
 }
 
@@ -57,14 +69,14 @@ export function removeLine(t: Ticket, lineId: string): Ticket {
 
 export const replaceLine = (t: Ticket, line: TicketLine): Ticket => ({ ...t, lines: t.lines.map((l) => (l.id === line.id ? line : l)) });
 
-/** What the ticket prints for a modifier row, e.g. "Lite Mayo", "1st 1/2 Pepperoni". */
+/** What the ticket prints for a modifier row, e.g. "Lite Mayo", "1/2 Pepperoni". */
 export function modLabel(m: TicketMod): string {
   if (m.kind === "divider") return m.name;
   if (!m.prefix) return m.name;
   return `${armedLabel({ prefix: m.prefix, part: m.part })} ${m.name}`;
 }
 
-/** Whole modifiers keep their order; then half toppings by half (1st, 2nd), then quarters by quarter. */
+/** Whole modifiers keep their order; then 1/2 toppings, then 1/4 toppings (each on its own line). */
 function arrange(mods: TicketMod[]): TicketMod[] {
   const rank = (m: TicketMod) => (m.prefix && FRACTION_PREFIXES.includes(m.prefix) ? (m.prefix === "1/2" ? 10 : 20) + (m.part ?? 0) : 0);
   return mods.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map((x) => x.m);
@@ -111,6 +123,7 @@ export function toggleMod(line: TicketLine, c: ModChoice, armed: Armed | null, m
     priceCents: prefixedPrice(c.basePriceCents, prefix, c.rules),
     source: c.source,
     groupId: c.groupId,
+    groupName: c.groupName ?? null,
     modifierId: c.modifierId,
     extraId: c.extraId,
     parentDividerId: null,
@@ -126,3 +139,29 @@ export function requiredRemaining(line: TicketLine, groups: { groupId: string; m
 
 export const lineTotal = (l: TicketLine) => (l.unitPriceCents + l.mods.reduce((s, m) => s + m.priceCents, 0)) * l.qty;
 export const ticketTotal = (t: Ticket) => t.lines.reduce((s, l) => s + lineTotal(l), 0);
+
+// ----- Kitchen layout: category headings, then each item's modifiers under their group heading -----
+
+/** Lines under their category heading, categories in the order they were first rung in; lines keep their order. */
+export function byCategory<L extends { categoryName?: string | null }>(lines: L[]): { category: string | null; lines: L[] }[] {
+  const out: { category: string | null; lines: L[] }[] = [];
+  for (const l of lines) {
+    const key = l.categoryName ?? null;
+    const sec = out.find((s) => s.category === key);
+    if (sec) sec.lines.push(l);
+    else out.push({ category: key, lines: [l] });
+  }
+  return out;
+}
+
+/** A line's modifiers under their modifier-group heading (groups in first-tapped order; add-ons are their own group). */
+export function byGroup<M extends { groupId: string | null; groupName?: string | null; source: string }>(mods: M[]): { key: string; name: string | null; source: string; mods: M[] }[] {
+  const out: { key: string; name: string | null; source: string; mods: M[] }[] = [];
+  for (const m of mods) {
+    const key = `${m.source}:${m.groupId ?? m.groupName ?? ""}`;
+    const g = out.find((x) => x.key === key);
+    if (g) g.mods.push(m);
+    else out.push({ key, name: m.groupName ?? null, source: m.source, mods: [m] });
+  }
+  return out;
+}

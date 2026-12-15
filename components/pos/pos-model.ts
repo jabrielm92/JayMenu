@@ -90,6 +90,7 @@ export function buttonName(m: ResolvedItem["groups"][number]["modifiers"][number
 
 export const choiceOf = (g: GroupView, o: PosOption): ModChoice => ({
   groupId: g.groupId,
+  groupName: g.name,
   modifierId: o.modifierId,
   extraId: o.extraId,
   name: o.name,

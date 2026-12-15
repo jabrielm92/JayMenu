@@ -35,24 +35,28 @@ describe("ticket", () => {
     expect(lineTotal(extra)).toBe(1049 + 75);
   });
 
-  it("halves and quarters print one per line with their position, grouped by position", () => {
+  it("halves and quarters print one topping per line: 1/2 Pepperoni, 1/2 Mushrooms", () => {
     let line = addLine(emptyTicket(), { id: "p", name: "Large Plain Pizza", priceCents: 1599 }, id).lines[0];
-    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 1), null, id).line;
-    line = toggleMod(line, choice("Mushrooms", 150), a("1/2", 2), null, id).line;
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/2"), null, id).line;
+    line = toggleMod(line, choice("Mushrooms", 150), a("1/2"), null, id).line;
     line = toggleMod(line, choice("Extra Cheese", 200), null, null, id).line;
-    line = toggleMod(line, choice("Onions", 150), a("1/2", 1), null, id).line;
-    line = toggleMod(line, choice("Olives", 150), a("1/4", 3), null, id).line;
-    expect(line.mods.map(modLabel)).toEqual(["Extra Cheese", "1st 1/2 Pepperoni", "1st 1/2 Onions", "2nd 1/2 Mushrooms", "3rd 1/4 Olives"]);
+    line = toggleMod(line, choice("Olives", 150), a("1/4"), null, id).line;
+    line = toggleMod(line, choice("Onions", 150), a("1/2"), null, id).line;
+    expect(line.mods.map(modLabel)).toEqual(["Extra Cheese", "1/2 Pepperoni", "1/2 Mushrooms", "1/2 Onions", "1/4 Olives"]);
     expect(line.mods.map((m) => m.priceCents)).toEqual([200, 100, 75, 75, 38]);
     expect(line.mods.every((m) => m.kind === "modifier")).toBe(true); // no "1/2 with" divider rows
   });
 
+  it("older saved orders with a half position still print it", () => {
+    expect(modLabel({ id: "x", kind: "modifier", name: "Pepperoni", prefix: "1/2", part: 2, priceCents: 0, source: "attached", groupId: null, modifierId: null, extraId: null, parentDividerId: null })).toBe("2nd 1/2 Pepperoni");
+  });
+
   it("same modifier + same prefix removes it; a different prefix replaces it", () => {
     let line = addLine(emptyTicket(), { id: "p", name: "Pizza", priceCents: 1000 }, id).lines[0];
-    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 1), null, id).line;
-    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 2), null, id).line;
-    expect(line.mods.map(modLabel)).toEqual(["2nd 1/2 Pepperoni"]);
-    line = toggleMod(line, choice("Pepperoni", 200), a("1/2", 2), null, id).line;
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/2"), null, id).line;
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/4"), null, id).line;
+    expect(line.mods.map(modLabel)).toEqual(["1/4 Pepperoni"]);
+    line = toggleMod(line, choice("Pepperoni", 200), a("1/4"), null, id).line;
     expect(line.mods).toHaveLength(0);
   });
 
@@ -77,8 +81,36 @@ describe("ticket", () => {
     expect(ticketTotal(t)).toBe(1049 * 3);
   });
 
-  it("prefix buttons: only allowed ones, fractions expanded", () => {
-    expect(armables(["Lite", "1/2"]).map(armedLabel)).toEqual(["Lite", "1st 1/2", "2nd 1/2"]);
-    expect(armables(["1/4"]).map(armedLabel)).toEqual(["1st 1/4", "2nd 1/4", "3rd 1/4", "4th 1/4"]);
+  it("prefix buttons: only allowed ones, in order, fractions plain", () => {
+    expect(armables(["1/2", "Lite"]).map(armedLabel)).toEqual(["Lite", "1/2"]);
+    expect(armables(["1/4"]).map(armedLabel)).toEqual(["1/4"]);
+  });
+});
+
+describe("kitchen headings", () => {
+  it("groups lines by category and modifiers by modifier group", async () => {
+    const { byCategory, byGroup } = await import("./ticket");
+    const lines = [
+      { id: "a", categoryName: "Pizza" },
+      { id: "b", categoryName: "Burgers" },
+      { id: "c", categoryName: "Pizza" },
+      { id: "d", categoryName: null },
+    ];
+    expect(byCategory(lines).map((s) => [s.category, s.lines.map((l) => l.id)])).toEqual([
+      ["Pizza", ["a", "c"]],
+      ["Burgers", ["b"]],
+      [null, ["d"]],
+    ]);
+    const mods = [
+      { groupId: "t", groupName: "Pizza Toppings", source: "item", n: 1 },
+      { groupId: "p", groupName: "Pizza Prep", source: "item", n: 2 },
+      { groupId: "t", groupName: "Pizza Toppings", source: "item", n: 3 },
+      { groupId: "c", groupName: "Condiments", source: "library", n: 4 },
+    ];
+    expect(byGroup(mods).map((g) => [g.name, g.mods.map((m) => m.n)])).toEqual([
+      ["Pizza Toppings", [1, 3]],
+      ["Pizza Prep", [2]],
+      ["Condiments", [4]],
+    ]);
   });
 });

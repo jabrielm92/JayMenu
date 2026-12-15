@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { formatCents } from "@/lib/money";
-import { lineTotal, modLabel, ticketTotal, type Ticket } from "@/lib/order/ticket";
+import { byCategory, byGroup, lineTotal, modLabel, ticketTotal, type Ticket } from "@/lib/order/ticket";
 import { cn } from "@/lib/utils";
 import type { MenuSource } from "@/lib/order/pos-data";
 import { MenuSourceBar } from "./menu-source";
@@ -59,43 +59,51 @@ export function TicketPanel({
           <button type="button" onClick={onOrders} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
             Orders
           </button>
-          <Link href={`/stores/${storeId}/layout`} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
-            POS Layout
+          <Link href={`/stores/${storeId}/categories`} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
+            Menu Editor
           </Link>
         </div>
       </div>
       <MenuSourceBar storeId={storeId} source={source} />
       <div className="min-h-0 flex-1 overflow-y-auto py-1 font-mono text-[13px]">
         {ticket.lines.length === 0 && <p className="px-3 py-6 font-sans text-sm text-[var(--pos-muted)]">Tap an item to start an order. Modifiers apply to the selected line.</p>}
-        {ticket.lines.map((l) => {
-          const sel = l.id === ticket.selectedLineId;
-          return (
-            <div key={l.id} className={cn("border-l-4", sel ? "border-amber-400 bg-amber-300/25" : "border-transparent")}>
-              <button type="button" onClick={() => onLineTap(l.id)} className="flex w-full items-baseline justify-between px-2 py-1.5 text-left font-bold">
-                <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
-                <span>{formatCents(lineTotal(l))}</span>
-              </button>
-              {l.mods.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onModTap(l.id, m.id)}
-                  className={cn(
-                    "flex w-full items-baseline justify-between py-0.5 pr-2 text-left text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]",
-                    m.parentDividerId ? "pl-9" : "pl-5",
-                    m.kind === "divider" && "font-bold text-amber-600",
-                  )}
-                >
-                  <span>
-                    {m.kind === "divider" ? `${modLabel(m)} with` : modLabel(m)}
-                    {m.source === "library" && <AddOnTag />}
-                  </span>
-                  {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
-                </button>
-              ))}
-            </div>
-          );
-        })}
+        {/* Kitchen layout: category heading → item → modifier-group heading → modifiers */}
+        {byCategory(ticket.lines).map((sec) => (
+          <section key={sec.category ?? "—"}>
+            {sec.category && <CategoryHeading name={sec.category} />}
+            {sec.lines.map((l) => {
+              const sel = l.id === ticket.selectedLineId;
+              return (
+                <div key={l.id} className={cn("border-l-4", sel ? "border-amber-400 bg-amber-300/25" : "border-transparent")}>
+                  <button type="button" onClick={() => onLineTap(l.id)} className="flex w-full items-baseline justify-between px-2 py-1.5 text-left font-bold">
+                    <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
+                    <span>{formatCents(lineTotal(l))}</span>
+                  </button>
+                  {byGroup(l.mods).map((g) => (
+                    <div key={g.key} className="pb-0.5">
+                      {g.name && <GroupHeading name={g.name} addOn={g.source === "library"} />}
+                      {g.mods.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => onModTap(l.id, m.id)}
+                          className={cn(
+                            "flex w-full items-baseline justify-between py-0.5 pr-2 text-left text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]",
+                            m.parentDividerId ? "pl-10" : "pl-7",
+                            m.kind === "divider" && "font-bold text-amber-600",
+                          )}
+                        >
+                          <span>{m.kind === "divider" ? `${modLabel(m)} with` : modLabel(m)}</span>
+                          {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </section>
+        ))}
         <div ref={end} />
       </div>
       <div className="space-y-2 border-t border-[var(--pos-border)] p-3">
@@ -122,5 +130,19 @@ export function AddOnTag() {
     <span title="Added from the Modifier Library, not one of this item's modifier groups" className="ml-1.5 rounded bg-sky-600 px-1 font-sans text-[10px] !text-white">
       add-on
     </span>
+  );
+}
+
+/** "PIZZA" — the category heading above its items on the ticket and saved orders. */
+export function CategoryHeading({ name }: { name: string }) {
+  return <div className="mt-1 border-b border-dashed border-[var(--pos-border)] px-2 pt-1.5 pb-0.5 font-sans text-[11px] font-bold tracking-wider text-[var(--pos-text)] uppercase">{name}</div>;
+}
+
+/** "Pizza Toppings:" — the modifier group heading above its modifiers. */
+export function GroupHeading({ name, addOn }: { name: string; addOn?: boolean }) {
+  return (
+    <div className="pl-4 font-sans text-[11px] font-semibold text-[var(--pos-text)] underline decoration-dotted underline-offset-2">
+      {name}:{addOn && <AddOnTag />}
+    </div>
   );
 }

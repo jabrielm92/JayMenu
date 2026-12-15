@@ -94,7 +94,8 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
   // ----- actions -----
 
   const addItem = (item: ResolvedItem) => {
-    const t = addLine(ticket, { id: item.id, name: item.name, priceCents: item.priceCents }, newId);
+    const categoryName = data.menu.categories.find((c) => c.id === item.categoryId)?.name ?? null; // the item's own category, even from a shortcut
+    const t = addLine(ticket, { id: item.id, name: item.name, priceCents: item.priceCents, categoryName }, newId);
     setTicket(t);
     const groups = itemGroups(lk, item.id).filter((g) => allTimes || visibleNow(lk.templates.get(g.groupId)?.timeSlotIds, data.timeSlots, now));
     const required = groups.some((g) => g.min > 0);
@@ -132,10 +133,24 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
     setTicket(emptyTicket());
   };
 
+  const categoryBar = (
+    <CategoryBar
+      top={data.settings.barPosition === "top"}
+      categories={categories}
+      activeId={category?.id ?? null}
+      onSelect={(id) => {
+        setCategoryId(id);
+        setFolderId(null);
+      }}
+    />
+  );
+
   return (
     <PosThemeProvider value={data.settings}>
     <div className="flex h-dvh min-h-0 flex-col bg-[var(--pos-bg)] sm:flex-row text-[var(--pos-text)] select-none" style={themeVars(data.settings) as React.CSSProperties}>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* POS Settings → Category bar position: under the items (default) or above them. */}
+        {data.settings.barPosition === "top" && categoryBar}
         <header className="flex items-center gap-3 px-3 pt-2 text-sm">
           <span className="font-bold">{category?.name}</span>
           <span className="truncate text-[var(--pos-muted)]">{selected ? `Selected: ${selected.name}` : "No line selected"}</span>
@@ -161,14 +176,7 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
           <div className="flex-1" />
         )}
         <ModBar prefix={prefix} onPrefix={setPrefix} prefixesFor={modsView ? modsView.allowedPrefixes : null} pinned={pinned} onGroup={openGroup} onAllMods={() => (needLine() ? setPopup({ kind: "library" }) : null)} />
-        <CategoryBar
-          categories={categories}
-          activeId={category?.id ?? null}
-          onSelect={(id) => {
-            setCategoryId(id);
-            setFolderId(null);
-          }}
-        />
+        {data.settings.barPosition !== "top" && categoryBar}
       </main>
 
       <TicketPanel

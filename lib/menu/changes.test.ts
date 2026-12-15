@@ -623,3 +623,49 @@ describe("the order screen rings from the published menu", () => {
     expect((await loadRawSnapshot(db, DEMO_STORE_ID)).pins).toBeDefined();
   });
 });
+
+describe("assign to categories / combine modifier groups", () => {
+  const catId = async (name: string) => (await db.category.findFirstOrThrow({ where: { storeId: DEMO_STORE_ID, name } })).id;
+
+  it("assigns a group to a whole category plus single items, skipping items that have it", async () => {
+    const { groupId, itemId } = await ids();
+    const r = await engine.assignGroup(groupId("Bread"), { categoryIds: [await catId("Lunch")], itemIds: [itemId("Pancake Stack"), itemId("BLT")] });
+    expect(r).toMatchObject({ ok: true, summary: "Linked Bread to all of Lunch, Pancake Stack, BLT — 4 items (1 already had it)" });
+    for (const n of ["Cheeseburger", "Chicken Tenders", "Garden Salad", "Pancake Stack"]) expect((await item(n)).groups.map((g) => g.name)).toContain("Bread");
+    // Same shared group (no copies).
+    expect((await group("Garden Salad", "Bread")).sharedWithCount).toBeGreaterThan(5);
+    if (r.ok) expect((await engine.undo(r.changeId!)).ok).toBe(true);
+    expect((await item("Garden Salad")).groups).toEqual([]);
+  });
+
+  it("combines groups into a new named group, assigns it and replaces the old ones; undo restores", async () => {
+    const { groupId, itemId } = await ids();
+    const before = await dump();
+    const r = await engine.combineGroups(DEMO_STORE_ID, {
+      groupIds: [groupId("Side"), groupId("Bread")],
+      name: "Side & Bread",
+      minSelect: 0,
+      maxSelect: 2,
+      target: { categoryIds: [], itemIds: [itemId("Two Eggs w/ Meat"), itemId("Pancake Stack")] },
+      replace: true,
+    });
+    expect(r).toMatchObject({ ok: true });
+    const two = await item("Two Eggs w/ Meat");
+    expect(two.groups.map((g) => g.name)).toEqual(["Protein", "Eggs Style", "Side & Bread"]);
+    expect(names(two.groups[2])).toEqual(["Home Fries", "Grits", "White", "Wheat", "Rye", "Potato"]);
+    expect((await item("Pancake Stack")).groups.map((g) => g.name)).toEqual(["Side & Bread"]);
+    // The original groups are untouched and still on other items.
+    expect((await item("Meat Omelette")).groups.map((g) => g.name)).toEqual(["Protein", "Side", "Bread"]);
+    expect((await engine.combineGroups(DEMO_STORE_ID, { groupIds: [groupId("Side"), groupId("Bread")], name: "side & bread", minSelect: 0, maxSelect: null, target: { categoryIds: [], itemIds: [] }, replace: false })).ok).toBe(false);
+    if (r.ok) expect((await engine.undo(r.changeId!)).ok).toBe(true);
+    expect(await dump()).toEqual(before);
+  });
+
+  it("combining drops duplicate modifier names and needs a name and 2+ groups", async () => {
+    const { groupId } = await ids();
+    expect((await engine.combineGroups(DEMO_STORE_ID, { groupIds: [groupId("Side")], name: "X", minSelect: 0, maxSelect: null, target: { categoryIds: [], itemIds: [] }, replace: false })).ok).toBe(false);
+    expect((await engine.combineGroups(DEMO_STORE_ID, { groupIds: [groupId("Side"), groupId("Bread")], name: " ", minSelect: 0, maxSelect: null, target: { categoryIds: [], itemIds: [] }, replace: false })).ok).toBe(false);
+    const r = await engine.combineGroups(DEMO_STORE_ID, { groupIds: [groupId("Side"), groupId("Side"), groupId("Bread")], name: "Twice", minSelect: 0, maxSelect: null, target: { categoryIds: [], itemIds: [] }, replace: false });
+    expect(r).toMatchObject({ ok: true, summary: 'Combined Side + Bread into new group "Twice" (6 modifiers)' });
+  });
+});

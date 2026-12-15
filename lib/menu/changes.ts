@@ -410,6 +410,9 @@ type Body = (tx: Tx, rec: Recorder) => Promise<{
   conflicts?: Conflict[];
 }>;
 
+/** Single items and/or whole categories (every item in them). */
+export type AssignTarget = { itemIds: string[]; categoryIds: string[] };
+
 export function createChangeEngine(db: DB) {
   async function run(body: Body): Promise<ChangeResult> {
     try {
@@ -766,6 +769,117 @@ export function createChangeEngine(db: DB) {
         linked.push(item.name);
       }
       return { storeId: g.storeId, summary: `Linked ${g.name} to ${linked.join(", ") || "no new items"}`, scope: linked.length > 1 ? "items" : "item" };
+    });
+  }
+
+  /** Items picked one by one plus every item in the picked categories (same store only). */
+  async function targetItems(tx: Tx, storeId: string, target: AssignTarget) {
+    const cats = target.categoryIds.length ? await tx.category.findMany({ where: { id: { in: target.categoryIds }, storeId }, orderBy: { sortOrder: "asc" } }) : [];
+    if (cats.length !== new Set(target.categoryIds).size) throw new ChangeError("Category not found.");
+    const items = await tx.item.findMany({
+      where: { OR: [{ id: { in: target.itemIds } }, { categoryId: { in: cats.map((c) => c.id) } }] },
+      include: { groupLinks: true, category: true },
+      orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }],
+    });
+    if (items.some((i) => i.category.storeId !== storeId)) throw new ChangeError("Item belongs to a different store.");
+    const found = new Set(items.map((i) => i.id));
+    if (target.itemIds.some((id) => !found.has(id))) throw new ChangeError("Item not found.");
+    // Items named one by one (not already covered by a whole category).
+    const catIds = new Set(cats.map((c) => c.id));
+    const singles = items.filter((i) => target.itemIds.includes(i.id) && !catIds.has(i.categoryId));
+    return { items, cats, singles };
+  }
+
+  function targetText(t: { cats: { name: string }[]; singles: { name: string }[] }) {
+    const parts = [...t.cats.map((c) => `all of ${c.name}`), ...t.singles.map((i) => i.name)];
+    return parts.join(", ");
+  }
+
+  /** Link a shared modifier group to single items and/or every item in whole categories. */
+  function assignGroup(groupId: string, target: AssignTarget) {
+    return run(async (tx, rec) => {
+      const g = await storeIdForGroup(tx, groupId);
+      const t = await targetItems(tx, g.storeId, target);
+      if (!t.items.length) throw new ChangeError("Pick at least one item or category.");
+      let added = 0;
+      for (const item of t.items) {
+        if (item.groupLinks.some((l) => l.groupId === groupId)) continue;
+        await rec.create("itemGroupLink", { itemId: item.id, groupId, sortOrder: await nextSortOrder(item.groupLinks) });
+        added++;
+      }
+      const skipped = t.items.length - added;
+      const note = skipped ? ` (${skipped} already had it)` : "";
+      return { storeId: g.storeId, summary: `Linked ${g.name} to ${targetText(t)} — ${added} item${added === 1 ? "" : "s"}${note}`, scope: added > 1 ? "items" : "item" };
+    });
+  }
+
+  /**
+   * Combine 2+ modifier groups into ONE new shared group (the originals stay as they are).
+   * Modifiers keep their order (group by group); a name seen twice is kept once (first price wins).
+   * Optionally link the new group to items / whole categories and, on those items, replace the
+   * combined groups (their per-item changes on the old groups go with them; undo brings them back).
+   */
+  function combineGroups(
+    storeId: string,
+    data: { groupIds: string[]; name: string; minSelect: number; maxSelect: number | null; target: AssignTarget; replace: boolean },
+  ) {
+    return run(async (tx, rec) => {
+      const name = data.name.trim();
+      if (!name) throw new ChangeError("Name the new modifier group.");
+      const ids = [...new Set(data.groupIds)];
+      if (ids.length < 2) throw new ChangeError("Pick at least two modifier groups to combine.");
+      if (data.maxSelect !== null && data.maxSelect < data.minSelect) throw new ChangeError("Max must be at least min.");
+      const rows = await tx.modifierGroup.findMany({ where: { id: { in: ids }, storeId }, include: { modifiers: { orderBy: { sortOrder: "asc" } } } });
+      if (rows.length !== ids.length) throw new ChangeError("Modifier group not found.");
+      const groups = ids.map((id) => rows.find((r) => r.id === id)!);
+      if (await tx.modifierGroup.findFirst({ where: { storeId, name: { equals: name, mode: "insensitive" } } })) {
+        throw new ChangeError(`A modifier group named "${name}" already exists.`);
+      }
+
+      const prefixes = new Set(groups.flatMap((g) => g.allowedPrefixes));
+      const g = await rec.create<{ id: string }>("modifierGroup", {
+        storeId,
+        name,
+        minSelect: data.minSelect,
+        maxSelect: data.maxSelect,
+        type: groups.find((x) => x.type)?.type ?? null,
+        allowedPrefixes: PREFIXES.filter((p) => prefixes.has(p)),
+        prefixPriceRules: (groups.find((x) => x.prefixPriceRules !== null)?.prefixPriceRules as Prisma.InputJsonValue | undefined) ?? Prisma.DbNull,
+      });
+      const seen = new Set<string>();
+      let i = 0;
+      for (const m of groups.flatMap((x) => x.modifiers)) {
+        const key = m.name.trim().toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await rec.create("modifier", {
+          groupId: g.id,
+          name: m.name,
+          priceCents: m.priceCents,
+          inStock: m.inStock,
+          sortOrder: i++,
+          posName: m.posName,
+          posColor: m.posColor,
+          posHidden: m.posHidden,
+        });
+      }
+
+      let where = "";
+      if (data.target.itemIds.length || data.target.categoryIds.length) {
+        const t = await targetItems(tx, storeId, data.target);
+        let replaced = 0;
+        for (const item of t.items) {
+          const old = data.replace ? item.groupLinks.filter((l) => ids.includes(l.groupId)) : [];
+          // Take the place of the first combined group on this item, else go last.
+          const sortOrder = old.length ? Math.min(...old.map((l) => l.sortOrder)) : await nextSortOrder(item.groupLinks);
+          for (const l of old) await rec.delete("itemGroupLink", l.id);
+          if (old.length) replaced++;
+          await rec.create("itemGroupLink", { itemId: item.id, groupId: g.id, sortOrder });
+        }
+        where = `, linked to ${targetText(t)} (${t.items.length} item${t.items.length === 1 ? "" : "s"})`;
+        if (data.replace) where += ` and replaced the old groups on ${replaced}`;
+      }
+      return { storeId, summary: `Combined ${groups.map((x) => x.name).join(" + ")} into new group "${name}" (${i} modifiers)${where}`, scope: "none" };
     });
   }
 
@@ -1459,7 +1573,7 @@ export function createChangeEngine(db: DB) {
       await rec.update("store", storeId, { posSettings: next as unknown as Prisma.InputJsonValue });
       const LABEL: Record<string, string> = {
         background: "background", itemColor: "item buttons", categoryColor: "category buttons", folderColor: "folder buttons",
-        modifierColor: "modifier buttons", accentColor: "accent", textSize: "text size", barRows: "category bar rows", barCols: "category bar columns", gridCols: "grid columns",
+        modifierColor: "modifier buttons", accentColor: "accent", textSize: "text size", barRows: "category bar rows", barCols: "category bar columns", gridCols: "grid columns", barPosition: "category bar position",
       };
       const changed = Object.keys(patch).filter((k) => (next as Record<string, unknown>)[k] !== (current as Record<string, unknown>)[k]);
       return { storeId, summary: `Order screen settings: ${changed.map((k) => LABEL[k] ?? k).join(", ") || "saved"}`, scope: "none" };
@@ -1590,6 +1704,8 @@ export function createChangeEngine(db: DB) {
     resetOverrides,
     detachGroup,
     linkGroup,
+    assignGroup,
+    combineGroups,
     copyGroupToItems,
     copyGroupsFromItem,
     setModifierItems,

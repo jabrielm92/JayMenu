@@ -6,7 +6,8 @@ import { recentOrdersAction } from "@/app/order/[storeId]/actions";
 import { formatCents } from "@/lib/money";
 import { ordinal } from "@/lib/order/prefixes";
 import { Overlay } from "./group-popup";
-import { AddOnTag } from "./ticket-panel";
+import { AddOnTag, CategoryHeading, GroupHeading } from "./ticket-panel";
+import { byCategory, byGroup } from "@/lib/order/ticket";
 
 const sheetBtn = "min-h-[48px] w-full rounded-md px-4 text-left text-base font-semibold hover:bg-[var(--pos-soft)]";
 
@@ -33,7 +34,14 @@ type SavedOrder = {
   number: number;
   totalCents: number;
   createdAt: string;
-  lines: { id: string; name: string; qty: number; unitPriceCents: number; modifiers: { id: string; kind: string; name: string; prefix: string | null; priceCents: number; source: string; parentDividerId: string | null; part: number | null }[] }[];
+  lines: {
+    id: string;
+    name: string;
+    qty: number;
+    unitPriceCents: number;
+    categoryName: string | null;
+    modifiers: { id: string; kind: string; name: string; prefix: string | null; priceCents: number; source: string; groupId: string | null; groupName: string | null; parentDividerId: string | null; part: number | null }[];
+  }[];
 };
 
 export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: () => void }) {
@@ -45,7 +53,7 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
     <Overlay onBackdrop={onClose}>
       <div className="border-b border-[var(--pos-border)] p-4">
         <h2 className="text-lg font-bold">Recent orders</h2>
-        <p className="text-xs text-[var(--pos-muted)]">Modifiers applied from another group are tagged “library”.</p>
+        <p className="text-xs text-[var(--pos-muted)]">Modifiers applied from the Modifier Library are tagged “add-on”.</p>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         {orders === null && <p className="text-sm text-[var(--pos-muted)]">Loading…</p>}
@@ -56,19 +64,29 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
               <span>Order #{o.number}</span>
               <span>{formatCents(o.totalCents)}</span>
             </div>
-            {o.lines.map((l) => (
-              <div key={l.id}>
-                <div className="flex justify-between">
-                  <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
-                  <span>{formatCents(l.unitPriceCents)}</span>
-                </div>
-                {l.modifiers.map((m) => (
-                  <div key={m.id} className={`flex justify-between ${m.parentDividerId ? "pl-8" : "pl-4"} text-[var(--pos-muted)]`}>
-                    <span>
-                      {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.part ? `${ordinal(m.part)} ` : ""}${m.prefix} ${m.name}`}
-                      {m.source === "library" && <AddOnTag />}
-                    </span>
-                    {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
+            {byCategory(o.lines).map((sec) => (
+              <div key={sec.category ?? "—"}>
+                {sec.category && <CategoryHeading name={sec.category} />}
+                {sec.lines.map((l) => (
+                  <div key={l.id}>
+                    <div className="flex justify-between px-2 font-bold">
+                      <span>{l.qty > 1 ? `${l.qty}× ` : ""}{l.name}</span>
+                      <span>{formatCents(l.unitPriceCents)}</span>
+                    </div>
+                    {byGroup(l.modifiers).map((g) => (
+                      <div key={g.key}>
+                        {g.name && <GroupHeading name={g.name} addOn={g.source === "library"} />}
+                        {g.mods.map((m) => (
+                          <div key={m.id} className={`flex justify-between pr-2 ${m.parentDividerId ? "pl-10" : "pl-7"} text-[var(--pos-muted)]`}>
+                            <span>
+                              {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.part ? `${ordinal(m.part)} ` : ""}${m.prefix} ${m.name}`}
+                              {!g.name && m.source === "library" && <AddOnTag />}
+                            </span>
+                            {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>

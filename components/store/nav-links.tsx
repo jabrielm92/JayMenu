@@ -6,7 +6,7 @@
  *  - Order Screen (Beta) — the POS order screen and its layout editor.
  * The section comes from the URL, so links, back buttons and refreshes keep it.
  */
-import { ExternalLinkIcon, EyeIcon, LayersIcon, LayoutGridIcon, ListIcon, MonitorIcon, SlidersHorizontalIcon, UtensilsIcon } from "lucide-react";
+import { ExternalLinkIcon, LayersIcon, LayoutGridIcon, ListIcon, MonitorIcon, SlidersHorizontalIcon, UtensilsIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -119,21 +119,13 @@ export function BottomNav() {
   );
 }
 
-/** Right side of the top bar that depends on the section: Preview (customer menu) or Open order screen. */
+/** Right side of the top bar: open the order screen (in both sections; it replaced the old Preview button). */
 export function SectionAction() {
-  const { base, section, storeId } = useStoreNav();
-  if (section === "pos")
-    return (
-      <Link href={`/order/${storeId}`} aria-label="Open order screen" className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
-        <MonitorIcon className="size-4 sm:hidden" />
-        <span className="hidden sm:inline">Open order screen</span>
-      </Link>
-    );
+  const { storeId } = useStoreNav();
   return (
-    <Link href={`${base}/preview`} aria-label="Preview" className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
-      <EyeIcon className="size-4 sm:hidden" />
-      <span className="hidden sm:inline">Preview</span>
+    <Link href={`/order/${storeId}`} aria-label="Open order screen" className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-sm hover:bg-muted sm:px-2.5">
+      <MonitorIcon className="size-4 sm:hidden" />
+      <span className="hidden sm:inline">Order screen</span>
     </Link>
   );
 }
-

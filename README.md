@@ -73,11 +73,16 @@ There is no login: anyone with the URL can view and edit the menu. To require a 
 | `NEXTAUTH_URL` | your public URL |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | the admin login |
 
+## Assign and combine modifier groups (Modifier Groups)
+
+- **Assign** (open a group → Assign): tick whole **categories** (every item in them gets the group linked) and/or single items. It's the same shared group on every item — not copies. Items that already have it are skipped.
+- **Combine** (list header → Combine): pick 2+ groups, **name** the new group, set min/max. It gets every modifier (a name in two groups is kept once), prefixes and type. Optionally assign it to categories/items and **replace** the combined groups on those items (asks to confirm; their this-item-only changes on the old groups go with them). The old groups stay in the library. One undoable change.
+
 ## Two sections: Menu Editor and Order Screen (Beta)
 
 The header switch (also on phones, under the top bar) separates the app into:
 
-- **Menu Editor** — the original JayMenu: Categories · Items · Modifier Groups · Modifiers, **Preview** (the customer menu) and Publish.
+- **Menu Editor** — the original JayMenu: Categories · Items · Modifier Groups · Modifiers and Publish. The top bar's **Order screen** button opens the register (it replaced the old customer-menu Preview button; `/stores/{id}/preview` still works). The register's **Menu Editor** link goes back to Categories.
 - **Order Screen (Beta)** — the POS register and its **POS Layout** editor (bottom tabs on phones: Layout · Order screen). Order-screen settings that live inside the editor (an item's *Order screen* section, each modifier group's *Order screen* panel) carry a **Beta** badge.
 
 Publish is shared: one publish sends menu and order-screen changes together.
@@ -86,13 +91,14 @@ Publish is shared: one publish sends menu and order-screen changes together.
 
 Open **`/order`** (or **Order screen** in the editor's top bar). Built for a landscape tablet (works from 1024px wide; on a phone it works best sideways — in portrait the ticket moves under the buttons), modeled on an old in-store POS layout:
 
-- **Ticket** (right): item lines with modifier rows indented underneath. Modifiers always apply to the **selected** line (the last one added, or tap a line). Tap a selected line or a modifier for Edit mods / quantity / Remove.
+- **Ticket** (right): lines grouped under their **category heading** (BURGERS, PIZZA…), and each line's modifiers under their **modifier group heading** ("Add Cheese:", "Condiments:") so cooks can read it at a glance — saved orders keep both. Modifiers always apply to the **selected** line (the last one added, or tap a line). Tap a selected line or a modifier for Edit mods / quantity / Remove.
 - **Item grid**: 6 columns, saved positions with gaps allowed, and **folders** ("Cheesesteaks ▸").
 - **Mod Bar** (always visible): prefixes **No · Lite · Extra · Side · 1/2 · 1/4** (armed for the next modifier tap, e.g. Lite → Mayo = "Lite Mayo"), the modifier groups pinned for the category, and **All Mods** — the searchable Modifier Library, so *any* modifier group can be applied from *any* category (saved as `source: "library"`).
-- **Category bar** (always visible): 3×6, fixed positions and colors. A "mods" category (e.g. **Sandwich Mods**) shows a modifier group's modifiers as buttons.
+- **Category bar** (always visible): 3×6, fixed positions and colors; under the items by default, or on top (POS Settings → **Category bar position**). A "mods" category (e.g. **Sandwich Mods**) shows a modifier group's modifiers as buttons.
 - **Required pop-up**: adding an item with required modifier groups opens a pop-up that can't be closed until every minimum is met ("You must make N selections").
-- **1/2 and 1/4** toppings print one per line with their position (`1st 1/2 Pepperoni`); prefix prices follow each group's rules (defaults: No/Lite $0, Extra/Side full, 1/2 half, 1/4 quarter).
+- **1/2 and 1/4** toppings print one per line (`1/2 Pepperoni`, `1/2 Mushrooms`); prefix prices follow each group's rules (defaults: No/Lite $0, Extra/Side full, 1/2 half, 1/4 quarter).
 - **Add-ons**: a modifier applied from the Modifier Library (All Mods) that isn't one of the item's own modifier groups is tagged **add-on** on the ticket and saved orders. It uses the shared group's prices; the item's own groups use the item's values.
+- **Condiments** (Ketchup, Mayo, Mustard, Salt, Pepper, Hot Sauce…, all $0 with No / Lite / Extra / Side): a shared library group pinned on **every** category's Mod Bar, plus a **Condiments** key on the category bar.
 - **Save order** stores the ticket (names and prices are snapshots); **Orders** shows recent ones.
 
 **The register rings from the published menu**, like customers and the public API, so half-finished edits never reach it. The bar above the ticket says which menu is showing ("Published menu v3 · 2 edits not published"). **Preview edits** shows the working copy (unpublished edits) for testing; **Back to published** returns. Stock (in / out of stock, item available) is always live — no publish needed to 86 something. If nothing was ever published (or the last version predates the order screen), the working copy shows with a **Publish** button.
@@ -115,13 +121,13 @@ The three "hide" switches: **eye icon** = off this item everywhere (menu + order
 
 Everything here only affects the order screen (not the customer menu) and is undoable. Like every edit it reaches the register when you **Publish** (or right away with **Preview edits**).
 
-- **POS Settings**: background, default item / category / folder / modifier button colors, accent (Save, Done, All Mods), button text size, category bar rows × columns, item grid columns. Default look: white background, green buttons.
+- **POS Settings**: background, default item / category / folder / modifier button colors, accent (Save, Done, All Mods), button text size, category bar rows × columns, item grid columns, **category bar position** (bottom or top). Default look: white background, green buttons.
 - **Time slots**: named windows (e.g. Breakfast, Mon–Fri 06:00–11:00; overnight allowed). Attach them to categories, items, folders, shortcuts, Mod Bar pins and modifier groups. The order screen's **All times** switch shows everything.
 - **Category bar & item grids**: drag-and-drop (mouse) or select → Move / row & column (touch); gaps allowed; colors; folders; **shortcuts** (an item from another category on this grid — same item, not a copy); **Show on order screen**; **Button name** (short label).
 - **Per item** (POS Layout, or the item's **Order screen** section in Items — same controls): show, button name, times, modifier pop-up opens *always*, *only if required* (default) or *never*. Group order (⋯ → Move up / down) = pop-up order.
 - **Per modifier group** (Modifier Groups → Order screen, shared; or item → modifier group → **Order screen**, per item — see the table above).
 - **Mod Bar pins** per category and for every category, each with optional time slots.
-- **Pizza halves**: tickets print each topping with its position — `1st 1/2 Pepperoni`, `2nd 1/2 Mushrooms`, `3rd 1/4 Olives`. Prefix buttons appear in the modifier pop-ups (and on the Mod Bar only while a "mods" category is open).
+- **Pizza halves**: tickets print `1/2 Pepperoni`, `1/2 Mushrooms`, `1/4 Olives` — one topping per line. Prefix buttons appear in the modifier pop-ups (and on the Mod Bar only while a "mods" category is open).
 
 ## Public API
 
