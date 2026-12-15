@@ -61,6 +61,15 @@ JayMenu holds any number of **menus**, each completely separate (items, modifier
 
 The menu you opened last is this device's **selected menu**: `/` opens its editor and `/order` its order screen (the POS app starts at `/order`). Switch with the menu name in the editor's top bar, or the menu name above the ticket on the order screen.
 
+### Online ordering (website & delivery apps)
+
+Preview → **Online** shows the menu the way customers see it online. Set a markup % and
+price rounding (in-store prices don't change). Toppings in groups that use the Mod Bar get
+**Where** (whole / left half / right half) and **How much** (light / regular / extra / on the
+side) right on the item, priced by the same rules as the register, and the kitchen ticket
+reads like the register's ("1/2 Extra Pepperoni (L)"). Feed for the website / Foodhub:
+`/api/public/stores/<menu-id>/menu?channel=online` (published version).
+
 ### CSV import / export
 
 Menu name → **Import / Export CSV** (`/stores/{id}/import`). Two files: `items.csv` (Category, Item, Price, … Modifier Groups as `A | B`; a row with no Item gives its groups to every item in the category) and `modifiers.csv` (Group, Modifier, Price, Min, Max, In Stock, Prefixes, Only for Item for this-item-only prices or `hide`). Templates: `public/csv-templates/`. **Check files** shows problems by row and what would change (nothing saved); **Import** is one undoable change, a draft until you publish. Modes: Add & update (default, never deletes) or Replace whole menu. **Export this menu** writes the same two files.

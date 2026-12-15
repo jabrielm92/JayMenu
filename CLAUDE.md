@@ -36,3 +36,4 @@
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 
 @AGENTS.md
+- Online ordering (website / delivery apps): `lib/order/online.ts` (pure, tested) turns the resolved menu into an `OnlineMenu` — markup % + rounding (`Store.onlineSettings`, edited via `setOnlineSettings` in `lib/menu/changes.ts`), and each topping in a Mod Bar group gets Where (whole / left / right half, from "1/2") and How much (light / regular / extra / side) with prices from the group's prefix rules; `ticketWording` gives the kitchen line ("1/2 Extra Pepperoni (L)"). Read via `getOnlineMenu` (queries.ts); Preview page `?ch=online`; feed `/api/public/stores/[id]/menu?channel=online` (published).

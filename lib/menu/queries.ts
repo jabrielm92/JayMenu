@@ -1,7 +1,8 @@
 /** Read-only queries for screens. Menu data is always shaped by lib/menu/resolve.ts. */
 import { getPrisma } from "@/lib/db";
 import type { TimeSlot } from "@/lib/order/timeslots";
-import { loadStoreInput } from "./load";
+import { readOnlineSettings, toOnlineMenu } from "@/lib/order/online";
+import { loadLiveStock, loadStoreInput, storeInputFromRaw, type RawSnapshot } from "./load";
 import { resolveMenu, summarizeTemplates, toPublicMenu, type PublicMenu, type ResolvedMenu, type TemplateSummary } from "./resolve";
 
 export type EditorData = {
@@ -121,4 +122,18 @@ export async function getPublishedMenu(storeId: string) {
 
 export async function listStores() {
   return getPrisma().store.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
+}
+
+/** The online (website / delivery) menu: working copy, or the latest published version (stock live). */
+export async function getOnlineMenu(storeId: string, which: "draft" | "published") {
+  const db = getPrisma();
+  if (which === "published") {
+    const v = await db.menuVersion.findFirst({ where: { storeId }, orderBy: { versionNumber: "desc" } });
+    if (!v) return null;
+    const raw = v.rawSnapshot as unknown as RawSnapshot & { store: { onlineSettings?: unknown } };
+    const menu = resolveMenu(storeInputFromRaw(raw, await loadLiveStock(db, storeId)));
+    return { menu: toOnlineMenu(menu, readOnlineSettings(raw.store.onlineSettings)), versionNumber: v.versionNumber, publishedAt: v.publishedAt };
+  }
+  const [store, row] = await Promise.all([loadStoreInput(db, storeId), db.store.findUnique({ where: { id: storeId }, select: { onlineSettings: true } })]);
+  return store ? { menu: toOnlineMenu(resolveMenu(store), readOnlineSettings(row?.onlineSettings)), versionNumber: null, publishedAt: null } : null;
 }

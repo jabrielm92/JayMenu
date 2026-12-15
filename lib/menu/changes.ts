@@ -12,6 +12,7 @@ import { getPrisma, type DB } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { formatCents } from "@/lib/money";
 import { changedRules, PREFIXES, priceRules } from "@/lib/order/prefixes";
+import { readOnlineSettings, ROUNDING_LABEL, type OnlineSettings } from "@/lib/order/online";
 import { readPosSettings, type PosSettings } from "@/lib/order/settings";
 import { place } from "./layout";
 import type { MenuPlan } from "./csv";
@@ -150,7 +151,7 @@ const key = (m: Model, id: string) => `${m}:${id}`;
 /** JSON columns: a stored null must be written back as Prisma.DbNull when undo restores a row. */
 const JSON_FIELDS: Partial<Record<Model, string[]>> = {
   modifierGroup: ["prefixPriceRules"],
-  store: ["posSettings"],
+  store: ["posSettings", "onlineSettings"],
   itemGroupLink: ["prefixPriceRulesOverride"],
 };
 function restorable(m: Model, row: Row): Data {
@@ -1611,6 +1612,22 @@ export function createChangeEngine(db: DB) {
     });
   }
 
+  /** Online ordering settings (website / delivery apps): markup, rounding, nested choices. */
+  function setOnlineSettings(storeId: string, patch: Partial<OnlineSettings>) {
+    return run(async (tx, rec) => {
+      const store = await tx.store.findUnique({ where: { id: storeId } });
+      if (!store) throw new ChangeError("Menu not found.");
+      const current = readOnlineSettings(store.onlineSettings);
+      const next = readOnlineSettings({ ...current, ...patch });
+      await rec.update("store", storeId, { onlineSettings: next as unknown as Prisma.InputJsonValue });
+      const parts: string[] = [];
+      if (next.markupPct !== current.markupPct) parts.push(`markup ${current.markupPct}% → ${next.markupPct}%`);
+      if (next.rounding !== current.rounding) parts.push(`rounding: ${ROUNDING_LABEL[next.rounding].split(" (")[0].toLowerCase()}`);
+      if (next.choices !== current.choices) parts.push(next.choices ? "topping choices on" : "topping choices off");
+      return { storeId, summary: `Online prices & choices: ${parts.join(", ") || "saved"}`, scope: "none" };
+    });
+  }
+
   /** Move a modifier group up or down in an item's list (the order it appears in the pop-up). */
   function moveLink(linkId: string, direction: "up" | "down") {
     return run(async (tx, rec) => {
@@ -1940,7 +1957,7 @@ export function createChangeEngine(db: DB) {
         return o;
       };
 
-      await tx.store.create({ data: { id: storeId, name: clean, taxRatePct: src.taxRatePct, posSettings: json(src.posSettings) } });
+      await tx.store.create({ data: { id: storeId, name: clean, taxRatePct: src.taxRatePct, posSettings: json(src.posSettings), onlineSettings: json(src.onlineSettings) } });
       const timeSlots = (raw.timeSlots ?? []) as R[];
       if (timeSlots.length) await tx.posTimeSlot.createMany({ data: timeSlots.map((t) => ({ ...strip(t), id: remap(t.id), storeId }) as never) });
 
@@ -2116,6 +2133,7 @@ export function createChangeEngine(db: DB) {
     setGroupPosSettings,
     moveLink,
     setPosSettings,
+    setOnlineSettings,
     setModifierPos,
     moveModifier,
     setLinkPosHidden,

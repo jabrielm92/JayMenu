@@ -23,6 +23,8 @@ model Store {
   timeSlots  PosTimeSlot[]
   /// Order-screen look & layout settings (theme colors, bar size, text size) — see lib/order/settings.ts
   posSettings Json?
+  /// Online ordering (website / delivery apps): markup, rounding, nested choices — see lib/order/online.ts
+  onlineSettings Json?
   createdAt  DateTime        @default(now())
 }
 

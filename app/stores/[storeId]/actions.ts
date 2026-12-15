@@ -9,6 +9,7 @@ import { requireAdmin } from "@/lib/auth/guard";
 import { changes, type ChangeResult, type Conflict, type ImportStats, type PublishResult } from "@/lib/menu/changes";
 import { exportMenuCsv, parseMenuCsv, type CsvProblem, type MenuPlan } from "@/lib/menu/csv";
 import { getEditorData } from "@/lib/menu/queries";
+import { ROUNDINGS } from "@/lib/order/online";
 import { PREFIXES, PRICE_RULES } from "@/lib/order/prefixes";
 
 const id = z.string().min(1).max(64);
@@ -502,4 +503,17 @@ export async function exportMenuAction(input: unknown) {
   const data = await getEditorData(d.storeId);
   if (!data) return { ok: false as const, error: "Menu not found." };
   return { ok: true as const, storeName: data.storeName, ...exportMenuCsv(data.menu, data.templates, data.timeSlots) };
+}
+
+// ----- Online ordering (website / delivery apps) -----
+
+export async function setOnlineSettingsAction(input: unknown) {
+  return act(
+    z.object({
+      storeId: id,
+      patch: z.object({ markupPct: z.number().min(0).max(100).optional(), rounding: z.enum(ROUNDINGS).optional(), choices: z.boolean().optional() }),
+    }),
+    input,
+    (d) => changes().setOnlineSettings(d.storeId, d.patch),
+  );
 }
