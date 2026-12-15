@@ -166,10 +166,10 @@ export function CategoryBar({ categories, activeId, onSelect }: { categories: Re
   );
   const rows = rowsNeeded(placed, theme.barRows);
   return (
-    <nav className="border-t border-[var(--pos-border)] bg-[var(--pos-bg)] p-2">
-      <div className={cn("grid gap-1.5", rows > theme.barRows && "max-h-[40vh] overflow-y-auto")} style={{ ...colsStyle(theme.barCols), gridTemplateRows: `repeat(${rows}, auto)` }}>
+    <nav className="border-t border-[var(--pos-border)] bg-[var(--pos-bg)] p-2 max-sm:p-1.5">
+      <div className={cn("grid gap-1.5 max-sm:gap-1", rows > theme.barRows && "max-h-[40vh] overflow-y-auto")} style={{ ...colsStyle(theme.barCols), gridTemplateRows: `repeat(${rows}, auto)` }}>
         {placed.map((c) => (
-          <PosButton key={c.id} style={cellStyle(c.row, c.col)} color={c.color ?? theme.categoryColor} selected={c.id === activeId} onClick={() => onSelect(c.id)}>
+          <PosButton key={c.id} style={cellStyle(c.row, c.col)} className="max-sm:!min-h-11" color={c.color ?? theme.categoryColor} selected={c.id === activeId} onClick={() => onSelect(c.id)}>
             {c.posName ?? c.name}
           </PosButton>
         ))}

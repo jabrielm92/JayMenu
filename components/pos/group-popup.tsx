@@ -126,7 +126,8 @@ export function GroupPopup({
                   {count > 0 && ` · ${count} picked`}
                 </span>
               </div>
-              <div className="grid gap-2" style={colsStyle(theme.gridCols)}>
+              {/* Pop-up buttons have no fixed positions, so phones in portrait get wider buttons (3 columns). */}
+              <div className="grid gap-2 max-sm:!grid-cols-3" style={colsStyle(theme.gridCols)}>
                 {g.options.map((o) => {
                   const m = picked(g, o);
                   return (
