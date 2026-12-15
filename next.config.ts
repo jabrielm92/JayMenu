@@ -3,11 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   async redirects() {
     return [
-      // The site opens straight into the demo store.
-      { source: "/", destination: "/stores/big-demo-diner/menu", permanent: false },
       { source: "/stores/:storeId", destination: "/stores/:storeId/menu", permanent: false },
-      // The order screen (POS view).
-      { source: "/order", destination: "/order/big-demo-diner", permanent: false },
+      // "/" and "/order" open the selected menu: see app/route.ts and app/order/route.ts.
     ];
   },
   cacheComponents: true,

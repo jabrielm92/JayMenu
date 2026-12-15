@@ -25,6 +25,44 @@ export async function getEditorData(storeId: string): Promise<EditorData | null>
   return { storeId, storeName: store.name, menu, templates: summarizeTemplates(menu, groups), timeSlots };
 }
 
+export type MenuListEntry = {
+  id: string;
+  name: string;
+  categories: number;
+  items: number;
+  unpublished: number;
+  /** Latest published version, if any. */
+  live: { versionNumber: number; publishedAt: Date } | null;
+};
+
+/** Every menu (store), oldest first, with a few numbers for the Menus page and the switchers. */
+export async function getMenuList(): Promise<MenuListEntry[]> {
+  const db = getPrisma();
+  const [stores, items, pending, versions] = await Promise.all([
+    db.store.findMany({ orderBy: [{ createdAt: "asc" }, { name: "asc" }], select: { id: true, name: true, _count: { select: { categories: true } } } }),
+    db.category.findMany({ select: { storeId: true, _count: { select: { items: true } } } }),
+    db.changeLog.groupBy({ by: ["storeId"], where: { undone: false, versionId: null }, _count: true }),
+    db.menuVersion.findMany({ orderBy: { versionNumber: "desc" }, distinct: ["storeId"], select: { storeId: true, versionNumber: true, publishedAt: true } }),
+  ]);
+  const itemCount = new Map<string, number>();
+  for (const c of items) itemCount.set(c.storeId, (itemCount.get(c.storeId) ?? 0) + c._count.items);
+  const pendingBy = new Map(pending.map((p) => [p.storeId, p._count]));
+  const liveBy = new Map(versions.map((v) => [v.storeId, { versionNumber: v.versionNumber, publishedAt: v.publishedAt }]));
+  return stores.map((s) => ({
+    id: s.id,
+    name: s.name,
+    categories: s._count.categories,
+    items: itemCount.get(s.id) ?? 0,
+    unpublished: pendingBy.get(s.id) ?? 0,
+    live: liveBy.get(s.id) ?? null,
+  }));
+}
+
+/** Just the names, for the menu switchers. */
+export async function getMenuNames() {
+  return getPrisma().store.findMany({ orderBy: [{ createdAt: "asc" }, { name: "asc" }], select: { id: true, name: true } });
+}
+
 export async function getStoreHeader(storeId: string) {
   const db = getPrisma();
   const [store, unpublished, latest] = await Promise.all([

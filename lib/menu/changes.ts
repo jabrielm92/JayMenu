@@ -1618,6 +1618,149 @@ export function createChangeEngine(db: DB) {
   // ----- Undo -----
 
   /** Undo a change. Only the most recent unpublished, non-undone change can be undone (stack order). */
+  // ----- Menus (stores) -----
+  // Creating, duplicating and deleting a whole menu are not menu edits inside a menu, so they write no
+  // ChangeLog row (there is no menu yet / any more to log against). Renaming is a normal, undoable change.
+
+  // "demo-diner" is removed on every start (prisma/bootstrap.ts), so a new menu must never get it.
+  const RESERVED_STORE_IDS = new Set(["demo-diner"]);
+
+  /** A readable, unique URL id from a menu name ("Joe's Pizza" → "joes-pizza", then "joes-pizza-2"…). */
+  async function uniqueStoreId(tx: Tx, name: string) {
+    const base =
+      name
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/['’]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40)
+        .replace(/-+$/, "") || "menu";
+    for (let n = 1; ; n++) {
+      const id = n === 1 ? base : `${base}-${n}`;
+      if (RESERVED_STORE_IDS.has(id)) continue;
+      if (!(await tx.store.findUnique({ where: { id }, select: { id: true } }))) return id;
+    }
+  }
+
+  async function checkStoreName(tx: Tx, name: string, exceptId?: string) {
+    const clean = name.trim();
+    if (!clean) throw new ChangeError("Name the menu.");
+    if (clean.length > 80) throw new ChangeError("Keep the menu name under 80 characters.");
+    const clash = await tx.store.findFirst({ where: { name: { equals: clean, mode: "insensitive" }, ...(exceptId ? { NOT: { id: exceptId } } : {}) } });
+    if (clash) throw new ChangeError(`A menu named "${clash.name}" already exists.`);
+    return clean;
+  }
+
+  async function storeOp<T>(body: (tx: Tx) => Promise<T>): Promise<({ ok: true } & T) | ChangeFail> {
+    try {
+      return { ok: true, ...(await db.$transaction(body, { timeout: 60_000, maxWait: 10_000 })) };
+    } catch (e) {
+      if (e instanceof ChangeError) return { ok: false, error: e.message };
+      throw e;
+    }
+  }
+
+  /** A new, empty menu (default order-screen look). */
+  function createStore(name: string) {
+    return storeOp(async (tx) => {
+      const clean = await checkStoreName(tx, name);
+      const store = await tx.store.create({ data: { id: await uniqueStoreId(tx, clean), name: clean } });
+      return { storeId: store.id, summary: `Created menu "${clean}"` };
+    });
+  }
+
+  function renameStore(storeId: string, name: string) {
+    return run(async (tx, rec) => {
+      const store = await tx.store.findUnique({ where: { id: storeId } });
+      if (!store) throw new ChangeError("Menu not found.");
+      const clean = await checkStoreName(tx, name, storeId);
+      await rec.update("store", storeId, { name: clean });
+      return { storeId, summary: `Renamed menu "${store.name}" to "${clean}"`, scope: "none" };
+    });
+  }
+
+  /**
+   * A full copy of a menu's working copy (categories, items, shared groups, per-item changes, layout,
+   * theme, pins, time slots) under a new name. Orders, change history and published versions stay behind.
+   */
+  function duplicateStore(sourceId: string, name: string) {
+    return storeOp(async (tx) => {
+      const src = await tx.store.findUnique({ where: { id: sourceId } });
+      if (!src) throw new ChangeError("Menu not found.");
+      const clean = await checkStoreName(tx, name);
+      const storeId = await uniqueStoreId(tx, clean);
+      const raw = await loadRawSnapshot(tx, sourceId);
+      const newId = new Map<string, string>();
+      const remap = (id: string) => {
+        let v = newId.get(id);
+        if (!v) newId.set(id, (v = crypto.randomUUID()));
+        return v;
+      };
+      const opt = (id: string | null | undefined) => (id ? remap(id) : null);
+      const slots = (ids: string[] | undefined) => (ids ?? []).map(remap);
+      const json = (v: unknown) => (v === null || v === undefined ? Prisma.DbNull : (v as Prisma.InputJsonValue));
+      type R = Record<string, unknown> & { id: string };
+      const strip = <T extends R>(r: T, ...drop: string[]) => {
+        const o: Record<string, unknown> = { ...r };
+        for (const k of drop) delete o[k];
+        return o;
+      };
+
+      await tx.store.create({ data: { id: storeId, name: clean, taxRatePct: src.taxRatePct, posSettings: json(src.posSettings) } });
+      const timeSlots = (raw.timeSlots ?? []) as R[];
+      if (timeSlots.length) await tx.posTimeSlot.createMany({ data: timeSlots.map((t) => ({ ...strip(t), id: remap(t.id), storeId }) as never) });
+
+      const groups = raw.groups as (R & { modifiers: R[]; prefixPriceRules: unknown; timeSlotIds?: string[] })[];
+      await tx.modifierGroup.createMany({
+        data: groups.map((g) => ({ ...strip(g, "modifiers"), id: remap(g.id), storeId, prefixPriceRules: json(g.prefixPriceRules), timeSlotIds: slots(g.timeSlotIds) }) as never),
+      });
+      await tx.modifier.createMany({ data: groups.flatMap((g) => g.modifiers.map((m) => ({ ...strip(m), id: remap(m.id), groupId: remap(g.id) }) as never)) });
+
+      type Cat = R & { modGroupId: string | null; timeSlotIds?: string[]; folders: R[]; shortcuts: R[]; items: (R & { groupLinks: (R & { modOverrides: R[]; extras: R[] })[] })[] };
+      const cats = raw.categories as Cat[];
+      await tx.category.createMany({
+        data: cats.map((c) => ({ ...strip(c, "items", "folders", "shortcuts"), id: remap(c.id), storeId, modGroupId: opt(c.modGroupId), timeSlotIds: slots(c.timeSlotIds) }) as never),
+      });
+      await tx.gridFolder.createMany({
+        data: cats.flatMap((c) => c.folders.map((f) => ({ ...strip(f), id: remap(f.id), categoryId: remap(c.id), timeSlotIds: slots(f.timeSlotIds as string[]) }) as never)),
+      });
+      const items = cats.flatMap((c) => c.items.map((i) => ({ c, i })));
+      await tx.item.createMany({
+        data: items.map(({ c, i }) => ({ ...strip(i, "groupLinks"), id: remap(i.id), categoryId: remap(c.id), folderId: opt(i.folderId as string | null), timeSlotIds: slots(i.timeSlotIds as string[]) }) as never),
+      });
+      await tx.gridShortcut.createMany({
+        data: cats.flatMap((c) =>
+          c.shortcuts.map((s) => ({ ...strip(s), id: remap(s.id), categoryId: remap(c.id), itemId: remap(s.itemId as string), folderId: opt(s.folderId as string | null), timeSlotIds: slots(s.timeSlotIds as string[]) }) as never),
+        ),
+      });
+      const links = items.flatMap(({ i }) => i.groupLinks);
+      await tx.itemGroupLink.createMany({
+        data: links.map((l) => ({ ...strip(l, "modOverrides", "extras"), id: remap(l.id), itemId: remap(l.itemId as string), groupId: remap(l.groupId as string), prefixPriceRulesOverride: json(l.prefixPriceRulesOverride) }) as never),
+      });
+      await tx.modifierOverride.createMany({
+        data: links.flatMap((l) => l.modOverrides.map((o) => ({ ...strip(o), id: remap(o.id), linkId: remap(l.id), modifierId: remap(o.modifierId as string) }) as never)),
+      });
+      await tx.linkExtraModifier.createMany({ data: links.flatMap((l) => l.extras.map((e) => ({ ...strip(e), id: remap(e.id), linkId: remap(l.id) }) as never)) });
+      const pins = (raw.pins ?? []) as (R & { categoryId: string | null; groupId: string; timeSlotIds?: string[] })[];
+      if (pins.length)
+        await tx.modBarPin.createMany({ data: pins.map((p) => ({ ...strip(p), id: remap(p.id), storeId, categoryId: opt(p.categoryId), groupId: remap(p.groupId), timeSlotIds: slots(p.timeSlotIds) }) as never) });
+
+      return { storeId, summary: `Copied "${src.name}" to "${clean}"` };
+    });
+  }
+
+  /** Deletes a menu and everything in it (items, orders, history). Other menus are untouched. */
+  function deleteStore(storeId: string) {
+    return storeOp(async (tx) => {
+      const store = await tx.store.findUnique({ where: { id: storeId } });
+      if (!store) throw new ChangeError("Menu not found.");
+      await tx.store.delete({ where: { id: storeId } });
+      return { storeId, summary: `Deleted menu "${store.name}"` };
+    });
+  }
+
   async function undo(changeId: string): Promise<ChangeResult> {
     try {
       return await db.$transaction(async (tx) => {
@@ -1751,6 +1894,10 @@ export function createChangeEngine(db: DB) {
     createShortcut,
     updateShortcut,
     deleteShortcut,
+    createStore,
+    renameStore,
+    duplicateStore,
+    deleteStore,
     undo,
     latestUndoable,
     publish,

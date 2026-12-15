@@ -12,6 +12,8 @@ import { MenuSourceBar } from "./menu-source";
 
 export function TicketPanel({
   storeId,
+  storeName,
+  onSwitchMenu,
   ticket,
   onLineTap,
   onModTap,
@@ -29,6 +31,8 @@ export function TicketPanel({
   allTimes: boolean | null;
   onAllTimes: () => void;
   storeId: string;
+  storeName: string;
+  onSwitchMenu: () => void;
   ticket: Ticket;
   onLineTap: (lineId: string) => void;
   onModTap: (lineId: string, modId: string) => void;
@@ -48,7 +52,15 @@ export function TicketPanel({
     // Phones in portrait: the ticket sits under the buttons; wider screens: on the right.
     <aside className="flex h-[calc(var(--dvh)*30)] min-h-0 w-full shrink-0 flex-col border-t border-[var(--pos-border)] bg-[var(--pos-panel)] sm:h-auto sm:w-[290px] sm:border-t-0 sm:border-l xl:w-[340px]">
       <div className="flex items-center justify-between border-b border-[var(--pos-border)] px-3 py-2">
-        <span className="font-bold">Ticket</span>
+        <button
+          type="button"
+          onClick={onSwitchMenu}
+          title="Switch menu"
+          className="-ml-1 flex min-w-0 items-center gap-1 rounded px-1 py-1 font-bold hover:bg-[var(--pos-soft)]"
+        >
+          <span className="truncate">{storeName}</span>
+          <span className="text-xs text-[var(--pos-muted)]">▾</span>
+        </button>
         <div className="flex gap-1 text-xs">
           {allTimes !== null && (
             <button

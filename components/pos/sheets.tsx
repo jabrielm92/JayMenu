@@ -1,7 +1,9 @@
 "use client";
 
 /** Small sheets: line / modifier actions, and recent orders. */
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { listMenusAction } from "@/app/stores/actions";
 import { recentOrdersAction } from "@/app/order/[storeId]/actions";
 import { toast } from "sonner";
 import { formatCents } from "@/lib/money";
@@ -113,5 +115,42 @@ export function RecentOrders({ storeId, storeName, onClose }: { storeId: string;
         </button>
       </div>
     </Overlay>
+  );
+}
+
+/** Switch the register to another menu (that menu becomes this device's selected menu). */
+export function MenuPicker({ currentId, ticketOpen, onClose }: { currentId: string; ticketOpen: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const [menus, setMenus] = useState<{ id: string; name: string; live: unknown }[] | null>(null);
+  useEffect(() => {
+    listMenusAction().then(setMenus);
+  }, []);
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={onClose}>
+      <div role="dialog" className="flex max-h-[calc(var(--dvh)*85)] w-full max-w-sm flex-col rounded-xl border border-[var(--pos-border)] bg-[var(--pos-bg)] p-2 text-[var(--pos-text)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <p className="px-4 pt-2 pb-1 text-sm text-[var(--pos-muted)]">Switch menu{ticketOpen ? " — the open ticket will be cleared" : ""}</p>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {menus === null && <p className="px-4 py-3 text-sm text-[var(--pos-muted)]">Loading…</p>}
+          {menus?.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={`${sheetBtn} flex items-center gap-2 ${m.id === currentId ? "bg-[var(--pos-soft)]" : ""}`}
+              onClick={() => (m.id === currentId ? onClose() : router.push(`/order/${m.id}`))}
+            >
+              <span className="flex-1 truncate">{m.name}</span>
+              {m.id === currentId && <span className="text-sm">✓</span>}
+              {!m.live && <span className="text-xs font-normal text-[var(--pos-muted)]">not published</span>}
+            </button>
+          ))}
+        </div>
+        <button type="button" className={`${sheetBtn} text-[var(--pos-muted)]`} onClick={() => router.push("/stores")}>
+          All menus…
+        </button>
+        <button type="button" className={`${sheetBtn} text-[var(--pos-muted)]`} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }

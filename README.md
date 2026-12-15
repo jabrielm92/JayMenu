@@ -32,7 +32,7 @@ A restaurant menu editor where modifier groups are **shared templates** and ever
 |---|---|
 | `npm run dev` | Dev server |
 | `npm run build` | Generate the Prisma client and build for production |
-| `npm run start:prod` | `prisma migrate deploy` → add Big Demo Diner if missing (never wipes) → `next start` |
+| `npm run start:prod` | `prisma migrate deploy` → add Big Demo Diner when there are no menus at all (never wipes) → `next start` |
 | `npm test` | Vitest: resolver unit tests + change-engine tests against `TEST_DATABASE_URL` (uses the small Demo Diner fixture in `test/fixtures/`) |
 | `npm run db:migrate` | Create/apply migrations in development |
 | `npm run db:seed` | Wipe and recreate Big Demo Diner |

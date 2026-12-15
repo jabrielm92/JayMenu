@@ -40,6 +40,8 @@ final class Prefs {
 
     String startPath() {
         String p = sp.getString("start", BuildConfig.DEFAULT_START);
+        // Up to v1.2 the start page was the demo menu; /order now opens the menu selected in JayMenu.
+        if (p.equals("/order/big-demo-diner")) p = BuildConfig.DEFAULT_START;
         return p.startsWith("/") ? p : "/" + p;
     }
 

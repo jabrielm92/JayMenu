@@ -19,7 +19,7 @@ import { GroupPopup } from "./group-popup";
 import { CategoryBar, ItemGrid, ModBar } from "./grids";
 import { ModLibrary } from "./mod-library";
 import { buildLookups, choiceOf, groupView, itemGroups, type GroupView, type PosOption } from "./pos-model";
-import { ActionSheet, RecentOrders } from "./sheets";
+import { ActionSheet, MenuPicker, RecentOrders } from "./sheets";
 import { TicketPanel } from "./ticket-panel";
 import { PosThemeProvider } from "./theme";
 import { themeVars } from "@/lib/order/settings";
@@ -31,7 +31,8 @@ type Popup =
   | { kind: "library" }
   | { kind: "line"; lineId: string }
   | { kind: "mod"; lineId: string; modId: string }
-  | { kind: "orders" };
+  | { kind: "orders" }
+  | { kind: "menus" };
 
 export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }) {
   const lk = useMemo(() => buildLookups(data), [data]);
@@ -194,6 +195,8 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
 
       <TicketPanel
         storeId={data.storeId}
+        storeName={data.storeName}
+        onSwitchMenu={() => setPopup({ kind: "menus" })}
         ticket={ticket}
         saving={saving}
         onLineTap={(id) => (ticket.selectedLineId === id ? setPopup({ kind: "line", lineId: id }) : setTicket(selectLine(ticket, id)))}
@@ -282,6 +285,7 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
             />
           );
         })()}
+      {popup?.kind === "menus" && <MenuPicker currentId={data.storeId} ticketOpen={ticket.lines.length > 0} onClose={() => setPopup(null)} />}
       {popup?.kind === "orders" && <RecentOrders storeId={data.storeId} storeName={data.storeName} onClose={() => setPopup(null)} />}
     </div>
     </PosThemeProvider>

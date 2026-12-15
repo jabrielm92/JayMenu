@@ -2,7 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { loginRequired, requireAdmin } from "@/lib/auth/guard";
-import { getStoreHeader } from "@/lib/menu/queries";
+import { getMenuNames, getStoreHeader } from "@/lib/menu/queries";
+import { MenuSwitcher } from "./menu-switcher";
 import { NavLinks, SectionAction, SectionSwitch } from "./nav-links";
 import { SignOutButton } from "./sign-out-button";
 import { UndoButton } from "./undo-button";
@@ -11,17 +12,17 @@ export async function TopBar({ params }: { params: Promise<{ storeId: string }> 
   await connection();
   await requireAdmin();
   const { storeId } = await params;
-  const store = await getStoreHeader(storeId);
+  const [store, menus] = await Promise.all([getStoreHeader(storeId), getMenuNames()]);
   if (!store) notFound();
   const base = `/stores/${storeId}`;
   const n = store.unpublished;
 
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-3 border-b px-3 pt-[env(safe-area-inset-top)] sm:gap-4 sm:px-4">
-      <Link href={`${base}/menu`} className="font-semibold tracking-tight">
+      <Link href="/stores" className="hidden font-semibold tracking-tight sm:inline" title="All menus">
         JayMenu
       </Link>
-      <span className="hidden truncate text-sm text-muted-foreground 2xl:inline">{store.name}</span>
+      <MenuSwitcher current={{ id: store.id, name: store.name }} menus={menus} />
       <div className="hidden md:block">
         <SectionSwitch />
       </div>

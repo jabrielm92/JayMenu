@@ -79,7 +79,7 @@ public class SettingsActivity extends Activity {
         col.addView(heading("Server"));
         server = field(col, "JayMenu address", prefs.server());
         start = field(col, "Start page", prefs.startPath());
-        col.addView(note("/order/big-demo-diner = order screen, /stores/big-demo-diner/categories = Menu Editor."));
+        col.addView(note("/order = order screen of the menu selected in JayMenu (switch it on the order screen), /stores = all menus."));
         LinearLayout actions = row();
         actions.addView(button("Save & reload JayMenu", false, v -> {
             prefs.saveServer(server.getText().toString(), start.getText().toString());
