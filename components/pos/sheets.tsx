@@ -3,7 +3,9 @@
 /** Small sheets: line / modifier actions, and recent orders. */
 import { useEffect, useState } from "react";
 import { recentOrdersAction } from "@/app/order/[storeId]/actions";
+import { toast } from "sonner";
 import { formatCents } from "@/lib/money";
+import { printOrder } from "@/lib/pos/print";
 import { ordinal } from "@/lib/order/prefixes";
 import { Overlay } from "./group-popup";
 import { AddOnTag, CategoryHeading, GroupHeading } from "./ticket-panel";
@@ -44,7 +46,7 @@ type SavedOrder = {
   }[];
 };
 
-export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: () => void }) {
+export function RecentOrders({ storeId, storeName, onClose }: { storeId: string; storeName: string; onClose: () => void }) {
   const [orders, setOrders] = useState<SavedOrder[] | null>(null);
   useEffect(() => {
     recentOrdersAction({ storeId }).then(setOrders);
@@ -60,9 +62,20 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
         {orders?.length === 0 && <p className="text-sm text-[var(--pos-muted)]">No saved orders yet.</p>}
         {orders?.map((o) => (
           <div key={o.id} className="rounded-lg border border-[var(--pos-border)] p-3 font-mono text-sm">
-            <div className="mb-1 flex justify-between font-sans font-bold">
-              <span>Order #{o.number}</span>
+            <div className="mb-1 flex items-center gap-3 font-sans font-bold">
+              <span className="flex-1">Order #{o.number}</span>
               <span>{formatCents(o.totalCents)}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const r = await printOrder({ ...o, storeName });
+                  if (r.ok) toast.success(`Order #${o.number} sent to the printer`);
+                  else toast.error(r.message);
+                }}
+                className="min-h-[40px] rounded-md border border-[var(--pos-border)] px-4 text-sm font-semibold hover:bg-[var(--pos-soft)]"
+              >
+                Print
+              </button>
             </div>
             {byCategory(o.lines).map((sec) => (
               <div key={sec.category ?? "—"}>

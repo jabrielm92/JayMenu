@@ -16,6 +16,7 @@ export function TicketPanel({
   onLineTap,
   onModTap,
   onSave,
+  onSavePrint,
   onClear,
   onOrders,
   saving,
@@ -32,6 +33,7 @@ export function TicketPanel({
   onLineTap: (lineId: string) => void;
   onModTap: (lineId: string, modId: string) => void;
   onSave: () => void;
+  onSavePrint: () => void;
   onClear: () => void;
   onOrders: () => void;
   saving: boolean;
@@ -122,7 +124,10 @@ export function TicketPanel({
           <button type="button" onClick={onClear} disabled={!ticket.lines.length} className="min-h-[48px] flex-1 rounded-md border border-[var(--pos-border)] text-sm font-semibold disabled:opacity-30">
             Clear
           </button>
-          <button type="button" onClick={onSave} disabled={!ticket.lines.length || saving} className="min-h-[48px] flex-[2] rounded-md bg-[var(--pos-accent)] text-sm font-bold text-[var(--pos-accent-text)] disabled:opacity-30">
+          <button type="button" onClick={onSavePrint} disabled={!ticket.lines.length || saving} className="min-h-[48px] flex-[1.4] rounded-md border-2 border-[var(--pos-accent)] text-sm font-bold disabled:opacity-30">
+            Save &amp; print
+          </button>
+          <button type="button" onClick={onSave} disabled={!ticket.lines.length || saving} className="min-h-[48px] flex-[1.4] rounded-md bg-[var(--pos-accent)] text-sm font-bold text-[var(--pos-accent-text)] disabled:opacity-30">
             {saving ? "Saving…" : "Save order"}
           </button>
         </div>

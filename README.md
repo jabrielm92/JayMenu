@@ -134,8 +134,8 @@ Everything here only affects the order screen (not the customer menu) and is und
 `android/` is a small Android app (plain Java WebView, no framework) that opens JayMenu full screen — order screen and Menu Editor — and adds printing through `window.JayPOS` (`lib/pos/native.ts` on the web side; only pages from the configured server may use it).
 
 - **Install**: open **`/pos-app`** on the device → Download APK → Install (allow "unknown apps" once). Also linked from POS Layout.
-- **App settings** (**⚙ App** on the ticket, only shown inside the app): server address, start page, network printer IP/port, **Test built-in printer** / **Test network printer**.
-- **Printers**: the built-in Sunmi printer (Sunmi printer service, raw ESC/POS) and network ESC/POS printers on port 9100 (default `10.15.101.112`).
+- **App settings** (**⚙ App** on the ticket, only shown inside the app): **Printers** — the built-in Sunmi printer (default) plus network printers: **Search for printers** (scans the device's /24 network for port 9100) or type an IP, then **Test print**, **Make default**, **Remove**. Also the server address and start page.
+- **Printing orders**: **Save & print** on the ticket and **Print** on each order in Recent orders send the kitchen-style ticket (category + modifier-group headings, prices, total; `lib/order/receipt.ts`, ESC/POS 48 columns) to the default printer. Outside the app they open the browser's print window.
 - **Build a new APK**: `npm run apk` (needs JDK 17+ and the Android SDK, `ANDROID_HOME` or `android/local.properties`), bump `versionCode`/`versionName` in `android/app/build.gradle` and `lib/pos/app-release.ts`, commit `public/downloads/jaymenu-pos.apk`. It is signed with the committed **demo** key (`android/app/demo.keystore`) so new APKs install over old ones — fine for an office demo, not for an app store.
 
 ## Public API

@@ -8,11 +8,20 @@ import com.sunmi.peripheral.printer.InnerPrinterCallback;
 import com.sunmi.peripheral.printer.InnerPrinterManager;
 import com.sunmi.peripheral.printer.InnerResultCallback;
 import com.sunmi.peripheral.printer.SunmiPrinterService;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
 import java.io.OutputStream;
+import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /** The built-in Sunmi printer and network (Wi-Fi / LAN) ESC/POS printers on port 9100. */
 final class Printers {
@@ -20,10 +29,16 @@ final class Printers {
         void done(boolean ok, String message);
     }
 
+    interface Found {
+        /** ip = this device's address (null if not on a network); hosts = printers answering on the port. */
+        void found(String ip, List<String> hosts);
+    }
+
     private static Printers instance;
     private static final String TAG = "JayMenuPrinters";
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Context app;
     private volatile SunmiPrinterService sunmi;
 
     static synchronized Printers get(Context c) {
@@ -32,6 +47,7 @@ final class Printers {
     }
 
     private Printers(Context app) {
+        this.app = app;
         try {
             InnerPrinterManager.getInstance().bindService(app, new InnerPrinterCallback() {
                 @Override protected void onConnected(SunmiPrinterService service) { sunmi = service; }
@@ -82,6 +98,81 @@ final class Printers {
                 reply(done, false, "Network printer " + host + ":" + port + ": " + e.getMessage());
             }
         });
+    }
+
+    /** Print to "builtin", the default printer ("default"), or a "host:port" network printer. */
+    void print(String target, byte[] data, Done done) {
+        Prefs prefs = new Prefs(app);
+        String id = "default".equals(target) ? prefs.defaultPrinter() : target;
+        if (id == null || Prefs.BUILTIN.equals(id)) {
+            printBuiltin(data, done);
+            return;
+        }
+        String[] hp = id.split(":", 2);
+        int port = 9100;
+        try {
+            if (hp.length > 1) port = Integer.parseInt(hp[1]);
+        } catch (NumberFormatException ignored) {
+        }
+        printNetwork(hp[0], port, data, done);
+    }
+
+    /**
+     * Find network receipt printers: try every address on this device's local network (/24) for an
+     * open port (9100 = raw ESC/POS printing). Takes a few seconds.
+     */
+    void search(int port, Found found) {
+        new Thread(() -> {
+            String ip = localIp();
+            List<String> hosts = Collections.synchronizedList(new ArrayList<>());
+            if (ip != null) {
+                String base = ip.substring(0, ip.lastIndexOf('.') + 1);
+                ExecutorService pool = Executors.newFixedThreadPool(48);
+                for (int i = 1; i < 255; i++) {
+                    String host = base + i;
+                    if (host.equals(ip)) continue;
+                    pool.execute(() -> {
+                        try (Socket s = new Socket()) {
+                            s.connect(new InetSocketAddress(host, port), 700);
+                            hosts.add(host);
+                        } catch (Exception ignored) {
+                        }
+                    });
+                }
+                pool.shutdown();
+                try {
+                    pool.awaitTermination(30, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                }
+            }
+            List<String> sorted = new ArrayList<>(hosts);
+            sorted.sort((a, b) -> Integer.compare(lastOctet(a), lastOctet(b)));
+            main.post(() -> found.found(ip, sorted));
+        }).start();
+    }
+
+    private static int lastOctet(String ip) {
+        try {
+            return Integer.parseInt(ip.substring(ip.lastIndexOf('.') + 1));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** This device's IPv4 address on the active network (Wi-Fi or Ethernet). */
+    private String localIp() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network n = cm.getActiveNetwork();
+            LinkProperties lp = n == null ? null : cm.getLinkProperties(n);
+            if (lp == null) return null;
+            for (LinkAddress la : lp.getLinkAddresses()) {
+                if (la.getAddress() instanceof Inet4Address && !la.getAddress().isLoopbackAddress()) return la.getAddress().getHostAddress();
+            }
+        } catch (Exception e) {
+            Log.i(TAG, "No local address: " + e);
+        }
+        return null;
     }
 
     private void reply(Done done, boolean ok, String message) {

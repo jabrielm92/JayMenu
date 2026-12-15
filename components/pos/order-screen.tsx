@@ -13,7 +13,8 @@ import { BAR_COLS, place } from "@/lib/menu/layout";
 import type { ResolvedItem } from "@/lib/menu/resolve";
 import type { MenuSource, PosData } from "@/lib/order/pos-data";
 import { armedLabel, type Armed } from "@/lib/order/prefixes";
-import { addLine, emptyTicket, modLabel, removeLine, removeMod, replaceLine, requiredRemaining, selectLine, toggleMod, type Ticket, type TicketLine } from "@/lib/order/ticket";
+import { printOrder } from "@/lib/pos/print";
+import { addLine, emptyTicket, modLabel, ticketTotal, removeLine, removeMod, replaceLine, requiredRemaining, selectLine, toggleMod, type Ticket, type TicketLine } from "@/lib/order/ticket";
 import { GroupPopup } from "./group-popup";
 import { CategoryBar, ItemGrid, ModBar } from "./grids";
 import { ModLibrary } from "./mod-library";
@@ -124,13 +125,24 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
     setPopup({ kind: "groups", title: line.name, line, groups: [...own, ...lib], required: false });
   };
 
-  const save = async () => {
+  const save = async (print = false) => {
     setSaving(true);
     const r = await saveOrderAction({ storeId: data.storeId, lines: ticket.lines });
     setSaving(false);
     if (!r.ok) return toast.error(r.error);
     toast.success(`Order #${r.number} saved`);
+    const saved = ticket;
     setTicket(emptyTicket());
+    if (print) {
+      const p = await printOrder({
+        storeName: data.storeName,
+        number: r.number,
+        createdAt: new Date(),
+        totalCents: ticketTotal(saved),
+        lines: saved.lines.map((l) => ({ ...l, modifiers: l.mods })),
+      });
+      if (!p.ok) toast.error(`Order #${r.number} saved but not printed: ${p.message}`);
+    }
   };
 
   const categoryBar = (
@@ -188,7 +200,8 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
           setTicket(selectLine(ticket, lineId));
           setPopup({ kind: "mod", lineId, modId });
         }}
-        onSave={save}
+        onSave={() => save()}
+        onSavePrint={() => save(true)}
         onClear={() => setTicket(emptyTicket())}
         onOrders={() => setPopup({ kind: "orders" })}
         allTimes={data.timeSlots.length ? allTimes : null}
@@ -268,7 +281,7 @@ export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }
             />
           );
         })()}
-      {popup?.kind === "orders" && <RecentOrders storeId={data.storeId} onClose={() => setPopup(null)} />}
+      {popup?.kind === "orders" && <RecentOrders storeId={data.storeId} storeName={data.storeName} onClose={() => setPopup(null)} />}
     </div>
     </PosThemeProvider>
   );

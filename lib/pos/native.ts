@@ -13,9 +13,10 @@ type Bridge = {
   openSettings(): void;
 };
 
-export type PosAppInfo = { app: string; version: string; versionCode: number; builtinPrinter: boolean; networkPrinter: string | null };
-/** "builtin" = Sunmi printer in the device; "network" = the printer set in App settings; or "host:port". */
-export type PrintTarget = "builtin" | "network" | `${string}:${number}`;
+export type PosAppPrinter = { id: string; name: string };
+export type PosAppInfo = { app: string; version: string; versionCode: number; builtinPrinter: boolean; printers?: PosAppPrinter[]; defaultPrinter?: string };
+/** "default" = the printer marked default in App settings; "builtin" = the Sunmi printer; or "host:port". */
+export type PrintTarget = "default" | "builtin" | `${string}:${number}`;
 export type PrintResult = { ok: boolean; message: string };
 
 declare global {

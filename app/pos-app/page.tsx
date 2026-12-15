@@ -32,8 +32,8 @@ export default function PosAppPage() {
             Open <b>JayMenu POS</b>. It starts on the order screen. <b>Menu Editor</b> on the ticket goes to the editor, all inside the app.
           </li>
           <li>
-            Tap <b>⚙ App</b> (top of the ticket) → check the network printer&apos;s IP (filled in: <code>10.15.101.112</code>, port <code>9100</code>) → <b>Test network printer</b>. Then{" "}
-            <b>Test built-in printer</b>.
+            Tap <b>⚙ App</b> (top of the ticket) → <b>Printers</b>: the built-in printer is ready (tap <b>Test print</b>). To add a Wi-Fi printer tap <b>Search for printers</b> → <b>Add</b>{" "}
+            (or type its IP), then <b>Test print</b>. <b>Make default</b> picks the printer orders go to.
           </li>
         </ol>
       </section>
@@ -54,6 +54,9 @@ export default function PosAppPage() {
           </li>
           <li>
             <b>Network printer fails</b>: the T3 and the printer must be on the same network; print the printer&apos;s self-test page to confirm its IP.
+          </li>
+          <li>
+            <b>Printing orders</b>: <b>Save &amp; print</b> on the ticket, or <b>Orders</b> → <b>Print</b> on any recent order. Both use the default printer.
           </li>
           <li>
             <b>Swipe from the screen edge</b> shows Android&apos;s buttons if you need to leave the app.
