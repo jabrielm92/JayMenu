@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeftIcon, CopyIcon, ExternalLinkIcon, LayersIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ExternalLinkIcon, LayersIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { deleteGroupAction } from "@/app/stores/[storeId]/actions";
@@ -41,9 +41,6 @@ export function TemplateEditor({ storeId, template, onClose }: { storeId: string
         <Badge variant="secondary">Shared template</Badge>
         <Button variant="outline" size="sm" className="ml-auto sm:ml-0" onClick={() => setAssigning(true)}>
           <LayersIcon /> Assign
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => copy.copyGroup()}>
-          <CopyIcon /> Copy to items
         </Button>
         <Button
           variant="ghost"
