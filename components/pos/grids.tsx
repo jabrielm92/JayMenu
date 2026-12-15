@@ -44,7 +44,7 @@ export function ItemGrid({
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         <p className="px-1 pb-2 text-xs text-[var(--pos-muted)]">
-          {modsView.name} — tap to add to the selected line{modsView.source === "library" ? " (from the Modifier Library)" : ""}.
+          {modsView.name} — tap to add to the selected line{modsView.source === "library" ? " as an add-on (not one of this item's modifier groups)" : ""}.
         </p>
         <div className="grid gap-2" style={colsStyle(cols)}>
           {modsView.options.map((o) => (

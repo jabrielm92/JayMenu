@@ -235,7 +235,7 @@ export function ModifiersView({ data }: { data: EditorData }) {
   const customizedCount = rows.filter((r) => r.kind === "extra" || r.itemValues.length > 0).length;
 
   return (
-    <MenuDataProvider categories={data.menu.categories} templates={data.templates}>
+    <MenuDataProvider categories={data.menu.categories} templates={data.templates} timeSlots={data.timeSlots}>
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

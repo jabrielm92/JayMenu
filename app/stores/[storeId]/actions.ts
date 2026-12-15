@@ -99,7 +99,15 @@ export async function updateExtraAction(input: unknown) {
   return act(
     z.object({
       extraId: id,
-      patch: z.object({ name: name.optional(), priceCents: cents.optional(), inStock: z.boolean().optional(), sortOrder: z.number().int().optional() }),
+      patch: z.object({
+        name: name.optional(),
+        priceCents: cents.optional(),
+        inStock: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+        posName: z.string().trim().max(40).nullable().optional(),
+        posColor: hex.nullable().optional(),
+        posHidden: z.boolean().optional(),
+      }),
     }),
     input,
     (d) => changes().updateExtra(d.extraId, d.patch),
@@ -114,7 +122,8 @@ export async function deleteExtraAction(input: unknown) {
 
 const resetTarget = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("group"), field: groupField }),
-  z.object({ kind: z.literal("modifier"), modifierId: id, field: z.enum(["name", "price", "sortOrder", "hidden"]).optional() }),
+  z.object({ kind: z.literal("modifier"), modifierId: id, field: z.enum(["name", "price", "sortOrder", "hidden", "posName", "posColor", "posHidden"]).optional() }),
+  z.object({ kind: z.literal("pos"), field: z.enum(["prefixes", "prefixRules", "posColor"]) }),
   z.object({ kind: z.literal("extras") }),
 ]);
 
@@ -319,9 +328,11 @@ export async function setGroupPosSettingsAction(input: unknown) {
         posColor: hex.nullable().optional(),
         timeSlotIds: z.array(id).max(20).optional(),
       }),
+      scope: scope.optional(),
+      opts: setOpts,
     }),
     input,
-    (d) => changes().setGroupPosSettings(d.groupId, d.patch),
+    (d) => changes().setGroupPosSettings(d.groupId, d.patch, d.scope, d.opts),
   );
 }
 
@@ -353,9 +364,14 @@ export async function moveLinkAction(input: unknown) {
 
 export async function setModifierPosAction(input: unknown) {
   return act(
-    z.object({ modifierId: id, patch: z.object({ posName: z.string().trim().max(40).nullable().optional(), posColor: hex.nullable().optional(), posHidden: z.boolean().optional() }) }),
+    z.object({
+      modifierId: id,
+      patch: z.object({ posName: z.string().trim().max(40).nullable().optional(), posColor: hex.nullable().optional(), posHidden: z.boolean().optional() }),
+      scope: scope.optional(),
+      opts: setOpts,
+    }),
     input,
-    (d) => changes().setModifierPos(d.modifierId, d.patch),
+    (d) => changes().setModifierPos(d.modifierId, d.patch, d.scope, d.opts),
   );
 }
 
@@ -400,4 +416,26 @@ export async function updateShortcutAction(input: unknown) {
 
 export async function deleteShortcutAction(input: unknown) {
   return act(z.object({ shortcutId: id }), input, (d) => changes().deleteShortcut(d.shortcutId));
+}
+
+// ----- Order-screen conflicts (for the Scope Prompt's "All linked items") -----
+
+export async function getModifierPosConflictsAction(input: unknown) {
+  await requireAdmin();
+  const d = z
+    .object({ modifierId: id, field: z.enum(["posName", "posColor", "posHidden"]), value: z.union([z.string().max(40), z.boolean()]).nullable() })
+    .parse(input);
+  return changes().getModifierPosConflicts(d.modifierId, d.field, d.value);
+}
+
+export async function getGroupPosConflictsAction(input: unknown) {
+  await requireAdmin();
+  const d = z
+    .object({
+      groupId: id,
+      field: z.enum(["prefixes", "prefixRules", "posColor"]),
+      value: z.union([z.array(z.enum(PREFIXES)).max(6), z.partialRecord(z.enum(PREFIXES), z.enum(PRICE_RULES)), hex]).nullable(),
+    })
+    .parse(input);
+  return changes().getGroupPosConflicts(d.groupId, d.field, d.value);
 }

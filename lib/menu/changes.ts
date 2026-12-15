@@ -11,10 +11,11 @@
 import { getPrisma, type DB } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { formatCents } from "@/lib/money";
+import { changedRules, PREFIXES, priceRules } from "@/lib/order/prefixes";
 import { readPosSettings, type PosSettings } from "@/lib/order/settings";
 import { place } from "./layout";
 import { loadRawSnapshot, loadStoreInput } from "./load";
-import { resolveGroup, resolveMenu, toPublicMenu, type GroupField, type ModifierField } from "./resolve";
+import { resolveGroup, resolveMenu, toPublicMenu, type GroupField, type ModifierField, type PosGroupField, type PosModifierField } from "./resolve";
 
 type Tx = Prisma.TransactionClient;
 
@@ -49,7 +50,8 @@ export type PublishResult =
 
 export type ResetTarget =
   | { kind: "group"; field: GroupField }
-  | { kind: "modifier"; modifierId: string; field?: ModifierField | "hidden" }
+  | { kind: "modifier"; modifierId: string; field?: ModifierField | PosModifierField | "hidden" }
+  | { kind: "pos"; field: PosGroupField }
   | { kind: "extras" };
 
 export type SetOptions = {
@@ -127,7 +129,11 @@ const NULLED: Partial<Record<Model, { model: Model; fk: string }[]>> = {
 const key = (m: Model, id: string) => `${m}:${id}`;
 
 /** JSON columns: a stored null must be written back as Prisma.DbNull when undo restores a row. */
-const JSON_FIELDS: Partial<Record<Model, string[]>> = { modifierGroup: ["prefixPriceRules"], store: ["posSettings"] };
+const JSON_FIELDS: Partial<Record<Model, string[]>> = {
+  modifierGroup: ["prefixPriceRules"],
+  store: ["posSettings"],
+  itemGroupLink: ["prefixPriceRulesOverride"],
+};
 function restorable(m: Model, row: Row): Data {
   const out: Data = { ...row };
   for (const f of JSON_FIELDS[m] ?? []) if (out[f] === null) out[f] = Prisma.DbNull;
@@ -261,13 +267,60 @@ const CLEAR_GROUP_FIELD: Record<GroupField, Data> = {
   max: { maxOverride: null, maxOverrideSet: false },
 };
 
-type TemplateMod = { id: string; name: string; priceCents: number; sortOrder: number };
+// ----- Order-screen settings: same shared → this-item-only model as name / price -----
+
+const CLEAR_POS_GROUP: Record<PosGroupField, Data> = {
+  prefixes: { prefixesOverrideSet: false, allowedPrefixesOverride: [] },
+  prefixRules: { prefixPriceRulesOverride: Prisma.DbNull },
+  posColor: { posColorOverride: null },
+};
+const CLEAR_POS_GROUP_ALL: Data = { ...CLEAR_POS_GROUP.prefixes, ...CLEAR_POS_GROUP.prefixRules, ...CLEAR_POS_GROUP.posColor };
+const POS_GROUP_LABEL: Record<PosGroupField, string> = { prefixes: "prefixes", prefixRules: "prefix prices", posColor: "button color" };
+const POS_MOD_LABEL: Record<PosModifierField, string> = { posName: "button name", posColor: "button color", posHidden: "order-screen visibility" };
+
+type PosLink = { prefixesOverrideSet: boolean; prefixPriceRulesOverride: unknown; posColorOverride: string | null };
+const hasPosGroupOverrides = (l: PosLink) => l.prefixesOverrideSet || l.prefixPriceRulesOverride != null || l.posColorOverride != null;
+
+/** Prefixes in their standard order, no repeats. */
+const normPrefixes = (list: string[]) => PREFIXES.filter((p) => list.includes(p)) as string[];
+/** Prefix price rules as stored: only the ones that differ from the defaults. */
+const normRules = (json: unknown) => changedRules(priceRules(json));
+const sameRules = (a: unknown, b: unknown) => JSON.stringify(normRules(a)) === JSON.stringify(normRules(b));
+
+type PosGroupPatch = Partial<{ allowedPrefixes: string[]; prefixPriceRules: Record<string, string> | null; posColor: string | null }>;
+type PosGroupRow = { allowedPrefixes: string[]; prefixPriceRules: unknown; posColor: string | null };
+
+/** A link's order-screen override data after applying `patch` for this item (equal to shared → cleared). */
+function posGroupOverrideData(g: PosGroupRow, patch: PosGroupPatch): Data {
+  const data: Data = {};
+  if (patch.allowedPrefixes !== undefined) {
+    const v = normPrefixes(patch.allowedPrefixes);
+    data.prefixesOverrideSet = JSON.stringify(v) !== JSON.stringify(normPrefixes(g.allowedPrefixes));
+    data.allowedPrefixesOverride = data.prefixesOverrideSet ? v : [];
+  }
+  if (patch.prefixPriceRules !== undefined)
+    data.prefixPriceRulesOverride = sameRules(patch.prefixPriceRules, g.prefixPriceRules) ? Prisma.DbNull : normRules(patch.prefixPriceRules);
+  if (patch.posColor !== undefined) data.posColorOverride = patch.posColor === g.posColor ? null : patch.posColor;
+  return data;
+}
+
+type TemplateMod = { id: string; name: string; priceCents: number; sortOrder: number; posName?: string | null; posColor?: string | null; posHidden?: boolean };
 type OverridePatch = Partial<{
   nameOverride: string | null;
   priceCentsOverride: number | null;
   hidden: boolean;
   sortOrderOverride: number | null;
+  posNameOverride: string | null;
+  posColorOverride: string | null;
+  posHiddenOverride: boolean | null;
 }>;
+
+/** Order-screen modifier field → override column / shared column. */
+const POS_MOD_COLUMN: Record<PosModifierField, "posNameOverride" | "posColorOverride" | "posHiddenOverride"> = {
+  posName: "posNameOverride",
+  posColor: "posColorOverride",
+  posHidden: "posHiddenOverride",
+};
 
 const MOD_FIELD_COLUMN: Record<ModifierField, "nameOverride" | "priceCentsOverride" | "sortOrderOverride"> = {
   name: "nameOverride",
@@ -290,13 +343,25 @@ async function writeModOverride(tx: Tx, rec: Recorder, linkId: string, mod: Temp
     priceCentsOverride: existing?.priceCentsOverride ?? null,
     hidden: existing?.hidden ?? false,
     sortOrderOverride: existing?.sortOrderOverride ?? null,
+    posNameOverride: existing?.posNameOverride ?? null,
+    posColorOverride: existing?.posColorOverride ?? null,
+    posHiddenOverride: existing?.posHiddenOverride ?? null,
     ...patch,
   };
   if (next.nameOverride === mod.name) next.nameOverride = null;
   if (next.priceCentsOverride === mod.priceCents) next.priceCentsOverride = null;
   if (next.sortOrderOverride === mod.sortOrder) next.sortOrderOverride = null;
+  if (next.posNameOverride === (mod.posName ?? null)) next.posNameOverride = null;
+  if (next.posColorOverride === (mod.posColor ?? null)) next.posColorOverride = null;
+  if (next.posHiddenOverride === (mod.posHidden ?? false)) next.posHiddenOverride = null;
   const empty =
-    next.nameOverride === null && next.priceCentsOverride === null && next.sortOrderOverride === null && !next.hidden;
+    next.nameOverride === null &&
+    next.priceCentsOverride === null &&
+    next.sortOrderOverride === null &&
+    !next.hidden &&
+    next.posNameOverride === null &&
+    next.posColorOverride === null &&
+    next.posHiddenOverride === null;
 
   if (existing) {
     if (empty) await rec.delete("modifierOverride", existing.id);
@@ -396,6 +461,33 @@ export function createChangeEngine(db: DB) {
     return ovs
       .filter((o) => o[col] !== newValue)
       .map((o) => ({ linkId: o.linkId, itemId: o.link.itemId, itemName: o.link.item.name, value: o[col] }));
+  }
+
+  /** Items with their own order-screen value for a modifier that differs from `value`. */
+  async function getModifierPosConflicts(modifierId: string, field: PosModifierField, value: string | boolean | null): Promise<Conflict[]> {
+    const col = POS_MOD_COLUMN[field];
+    const ovs = await db.modifierOverride.findMany({
+      where: { modifierId, NOT: { [col]: null } },
+      include: { link: { include: { item: { select: { id: true, name: true } } } } },
+    });
+    return ovs
+      .filter((o) => o[col] !== value)
+      .map((o) => ({ linkId: o.linkId, itemId: o.link.itemId, itemName: o.link.item.name, value: String(o[col]) }));
+  }
+
+  /** Items with their own order-screen value for a modifier group that differs from `value`. */
+  async function getGroupPosConflicts(groupId: string, field: PosGroupField, value: unknown): Promise<Conflict[]> {
+    const links = await db.itemGroupLink.findMany({ where: { groupId }, include: { item: { select: { id: true, name: true } } } });
+    const out: Conflict[] = [];
+    for (const l of links) {
+      if (field === "prefixes" && l.prefixesOverrideSet && JSON.stringify(normPrefixes(l.allowedPrefixesOverride)) !== JSON.stringify(normPrefixes((value as string[]) ?? [])))
+        out.push({ linkId: l.id, itemId: l.itemId, itemName: l.item.name, value: normPrefixes(l.allowedPrefixesOverride).join(", ") || "none" });
+      if (field === "prefixRules" && l.prefixPriceRulesOverride != null && !sameRules(l.prefixPriceRulesOverride, value))
+        out.push({ linkId: l.id, itemId: l.itemId, itemName: l.item.name, value: "its own prefix prices" });
+      if (field === "posColor" && l.posColorOverride != null && l.posColorOverride !== value)
+        out.push({ linkId: l.id, itemId: l.itemId, itemName: l.item.name, value: l.posColorOverride });
+    }
+    return out;
   }
 
   // ----- Group fields -----
@@ -535,17 +627,24 @@ export function createChangeEngine(db: DB) {
 
   // ----- Item-only extras -----
 
-  function updateExtra(extraId: string, patch: Partial<{ name: string; priceCents: number; sortOrder: number; inStock: boolean }>) {
+  function updateExtra(
+    extraId: string,
+    patch: Partial<{ name: string; priceCents: number; sortOrder: number; inStock: boolean; posName: string | null; posColor: string | null; posHidden: boolean }>,
+  ) {
     return run(async (tx, rec) => {
       const e = await tx.linkExtraModifier.findUnique({ where: { id: extraId }, include: { link: { include: { item: true, group: true } } } });
       if (!e) throw new ChangeError("Modifier not found.");
       if (patch.name !== undefined && !patch.name.trim()) throw new ChangeError("Name is required.");
+      if (patch.posName !== undefined) patch = { ...patch, posName: patch.posName?.trim() || null };
       await rec.update("linkExtraModifier", extraId, patch);
       const parts = [
         patch.name !== undefined && patch.name !== e.name ? `renamed to "${patch.name}"` : null,
         patch.priceCents !== undefined ? `price → ${formatCents(patch.priceCents)}` : null,
         patch.inStock !== undefined ? (patch.inStock ? "in stock" : "out of stock") : null,
         patch.sortOrder !== undefined ? `position → ${patch.sortOrder}` : null,
+        patch.posName !== undefined ? (patch.posName ? `button name → "${patch.posName}"` : "button name reset") : null,
+        patch.posColor !== undefined ? (patch.posColor ? `button color → ${patch.posColor}` : "button color reset") : null,
+        patch.posHidden !== undefined ? (patch.posHidden ? "hidden on order screen" : "shown on order screen") : null,
       ].filter(Boolean);
       return { storeId: e.link.group.storeId, summary: `"${e.name}" ${parts.join(", ")} on ${e.link.item.name} only`, scope: "item" };
     });
@@ -567,7 +666,7 @@ export function createChangeEngine(db: DB) {
       const l = await getLink(tx, linkId);
       const storeId = l.group.storeId;
       if (!targets) {
-        await rec.update("itemGroupLink", linkId, { nameOverride: null, minOverride: null, maxOverride: null, maxOverrideSet: false });
+        await rec.update("itemGroupLink", linkId, { nameOverride: null, minOverride: null, maxOverride: null, maxOverrideSet: false, ...CLEAR_POS_GROUP_ALL });
         for (const o of l.modOverrides) await rec.delete("modifierOverride", o.id);
         for (const e of l.extras) await rec.delete("linkExtraModifier", e.id);
         return { storeId, summary: `Reset ${l.group.name} on ${l.item.name} to shared`, scope: "item" };
@@ -580,6 +679,9 @@ export function createChangeEngine(db: DB) {
         } else if (t.kind === "extras") {
           for (const e of l.extras) await rec.delete("linkExtraModifier", e.id);
           labels.push("item-only modifiers");
+        } else if (t.kind === "pos") {
+          await rec.update("itemGroupLink", linkId, CLEAR_POS_GROUP[t.field]);
+          labels.push(`${l.group.name} ${POS_GROUP_LABEL[t.field]}`);
         } else {
           const mod = l.group.modifiers.find((m) => m.id === t.modifierId);
           if (!mod) throw new ChangeError("Modifier not found.");
@@ -591,9 +693,14 @@ export function createChangeEngine(db: DB) {
           } else if (t.field === "hidden") {
             await writeModOverride(tx, rec, linkId, mod, { hidden: false });
             labels.push(`${mod.name} visibility`);
+          } else if (t.field in POS_MOD_COLUMN) {
+            const f = t.field as PosModifierField;
+            await writeModOverride(tx, rec, linkId, mod, { [POS_MOD_COLUMN[f]]: null });
+            labels.push(`${mod.name} ${POS_MOD_LABEL[f]}`);
           } else {
-            await writeModOverride(tx, rec, linkId, mod, { [MOD_FIELD_COLUMN[t.field]]: null });
-            labels.push(`${mod.name} ${FIELD_LABEL[t.field]}`);
+            const f = t.field as ModifierField;
+            await writeModOverride(tx, rec, linkId, mod, { [MOD_FIELD_COLUMN[f]]: null });
+            labels.push(`${mod.name} ${FIELD_LABEL[f]}`);
           }
         }
       }
@@ -612,9 +719,25 @@ export function createChangeEngine(db: DB) {
         name: newName,
         minSelect: resolved.minSelect,
         maxSelect: resolved.maxSelect,
+        // The new group keeps this item's order-screen behavior too.
+        type: l.group.type,
+        allowedPrefixes: resolved.allowedPrefixes,
+        prefixPriceRules: resolved.prefixPriceRules ?? Prisma.DbNull,
+        posColor: resolved.posColor,
+        posHidden: l.group.posHidden,
+        timeSlotIds: l.group.timeSlotIds,
       });
       for (const [i, m] of resolved.modifiers.entries()) {
-        await rec.create("modifier", { groupId: group.id, name: m.name, priceCents: m.priceCents, inStock: m.inStock, sortOrder: i });
+        await rec.create("modifier", {
+          groupId: group.id,
+          name: m.name,
+          priceCents: m.priceCents,
+          inStock: m.inStock,
+          sortOrder: i,
+          posName: m.posName,
+          posColor: m.posColor,
+          posHidden: m.posHidden,
+        });
       }
       for (const o of l.modOverrides) await rec.delete("modifierOverride", o.id);
       for (const e of l.extras) await rec.delete("linkExtraModifier", e.id);
@@ -624,6 +747,7 @@ export function createChangeEngine(db: DB) {
         minOverride: null,
         maxOverride: null,
         maxOverrideSet: false,
+        ...CLEAR_POS_GROUP_ALL,
       });
       return { storeId: l.group.storeId, summary: `Detached ${l.group.name} on ${l.item.name} → new group "${newName}"`, scope: "item" };
     });
@@ -664,7 +788,19 @@ export function createChangeEngine(db: DB) {
       itemId: item.id,
       groupId,
       sortOrder: await nextSortOrder(item.groupLinks),
-      ...(src ? { nameOverride: src.nameOverride, minOverride: src.minOverride, maxOverride: src.maxOverride, maxOverrideSet: src.maxOverrideSet } : {}),
+      ...(src
+        ? {
+            nameOverride: src.nameOverride,
+            minOverride: src.minOverride,
+            maxOverride: src.maxOverride,
+            maxOverrideSet: src.maxOverrideSet,
+            posHidden: src.posHidden,
+            prefixesOverrideSet: src.prefixesOverrideSet,
+            allowedPrefixesOverride: src.allowedPrefixesOverride,
+            prefixPriceRulesOverride: src.prefixPriceRulesOverride ?? Prisma.DbNull,
+            posColorOverride: src.posColorOverride,
+          }
+        : {}),
     });
     if (src) {
       for (const o of src.modOverrides)
@@ -675,9 +811,21 @@ export function createChangeEngine(db: DB) {
           priceCentsOverride: o.priceCentsOverride,
           hidden: o.hidden,
           sortOrderOverride: o.sortOrderOverride,
+          posNameOverride: o.posNameOverride,
+          posColorOverride: o.posColorOverride,
+          posHiddenOverride: o.posHiddenOverride,
         });
       for (const e of src.extras)
-        await rec.create("linkExtraModifier", { linkId: link.id, name: e.name, priceCents: e.priceCents, inStock: e.inStock, sortOrder: e.sortOrder });
+        await rec.create("linkExtraModifier", {
+          linkId: link.id,
+          name: e.name,
+          priceCents: e.priceCents,
+          inStock: e.inStock,
+          sortOrder: e.sortOrder,
+          posName: e.posName,
+          posColor: e.posColor,
+          posHidden: e.posHidden,
+        });
     }
   }
 
@@ -705,7 +853,7 @@ export function createChangeEngine(db: DB) {
         copied.push(item.name);
       }
       if (!copied.length) throw new ChangeError("Those items already have this modifier group.");
-      const withCustom = src && (src.modOverrides.length || src.extras.length || src.nameOverride !== null || src.minOverride !== null || src.maxOverrideSet);
+      const withCustom = src && (src.modOverrides.length || src.extras.length || src.nameOverride !== null || src.minOverride !== null || src.maxOverrideSet || hasPosGroupOverrides(src));
       return {
         storeId: g.storeId,
         summary: `Copied ${g.name}${withCustom ? ` (with ${src!.item.name}'s changes)` : ""} to ${nameList(copied)}`,
@@ -824,7 +972,16 @@ export function createChangeEngine(db: DB) {
       const copied: string[] = [];
       for (const l of links) {
         if (l.id === e.linkId || l.extras.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) continue;
-        await rec.create("linkExtraModifier", { linkId: l.id, name: e.name, priceCents: e.priceCents, inStock: e.inStock, sortOrder: Math.max(e.sortOrder, await nextSortOrder(l.extras)) });
+        await rec.create("linkExtraModifier", {
+          linkId: l.id,
+          name: e.name,
+          priceCents: e.priceCents,
+          inStock: e.inStock,
+          sortOrder: Math.max(e.sortOrder, await nextSortOrder(l.extras)),
+          posName: e.posName,
+          posColor: e.posColor,
+          posHidden: e.posHidden,
+        });
         copied.push(l.item.name);
       }
       if (!copied.length) throw new ChangeError(`Those items already have "${e.name}".`);
@@ -1060,48 +1217,123 @@ export function createChangeEngine(db: DB) {
     });
   }
 
-  /** Order-screen settings for a modifier group: type tag, allowed prefixes, prefix price rules. Always shared. */
+  /**
+   * Order-screen settings for a modifier group. Prefixes, prefix prices and button color can be set for
+   * all items (shared) or for some items only, like name / price. Type, All Mods and time slots are always shared.
+   * With scope "all", items whose own value now equals the shared value lose it (overrides equal to shared are deleted);
+   * items with a different value keep it unless `resetConflicts`.
+   */
   function setGroupPosSettings(
     groupId: string,
     patch: Partial<{ type: string | null; allowedPrefixes: string[]; prefixPriceRules: Record<string, string> | null; posHidden: boolean; posColor: string | null; timeSlotIds: string[] }>,
+    scope: Scope = { type: "all" },
+    opts: SetOptions = {},
   ) {
     return run(async (tx, rec) => {
       const g = await storeIdForGroup(tx, groupId);
-      const data: Data = {};
-      if (patch.type !== undefined) data.type = patch.type?.trim().toLowerCase() || null;
-      if (patch.allowedPrefixes !== undefined) data.allowedPrefixes = [...new Set(patch.allowedPrefixes)];
-      if (patch.prefixPriceRules !== undefined) data.prefixPriceRules = patch.prefixPriceRules && Object.keys(patch.prefixPriceRules).length ? patch.prefixPriceRules : Prisma.DbNull;
-      if (patch.posHidden !== undefined) data.posHidden = patch.posHidden;
-      if (patch.posColor !== undefined) data.posColor = patch.posColor;
-      if (patch.timeSlotIds !== undefined) data.timeSlotIds = [...new Set(patch.timeSlotIds)];
-      await rec.update("modifierGroup", groupId, data);
+      const { all, links, allLinks } = await linksForScope(tx, groupId, scope);
+      const perItem: PosGroupPatch = {};
+      if (patch.allowedPrefixes !== undefined) perItem.allowedPrefixes = patch.allowedPrefixes;
+      if (patch.prefixPriceRules !== undefined) perItem.prefixPriceRules = patch.prefixPriceRules;
+      if (patch.posColor !== undefined) perItem.posColor = patch.posColor;
       const parts = [
-        patch.type !== undefined ? `type → ${data.type ?? "none"}` : null,
-        patch.allowedPrefixes !== undefined ? `prefixes → ${patch.allowedPrefixes.join(", ") || "none"}` : null,
+        patch.type !== undefined ? `type → ${patch.type?.trim().toLowerCase() || "none"}` : null,
+        patch.allowedPrefixes !== undefined ? `prefixes → ${normPrefixes(patch.allowedPrefixes).join(", ") || "none"}` : null,
         patch.prefixPriceRules !== undefined ? "prefix prices updated" : null,
         patch.posHidden !== undefined ? (patch.posHidden ? "hidden from All Mods" : "shown in All Mods") : null,
         patch.posColor !== undefined ? (patch.posColor ? `button color → ${patch.posColor}` : "button color reset") : null,
         patch.timeSlotIds !== undefined ? "order-screen times updated" : null,
       ].filter(Boolean);
-      return { storeId: g.storeId, summary: `${g.name}: ${parts.join(", ")}`, scope: "all" };
+
+      if (!all) {
+        if (patch.type !== undefined || patch.posHidden !== undefined || patch.timeSlotIds !== undefined)
+          throw new ChangeError("Type, All Mods and times are always shared by every item.");
+        for (const l of links) {
+          const data = posGroupOverrideData(g, perItem);
+          if (Object.keys(data).length) await rec.update("itemGroupLink", l.id, data);
+        }
+        return { storeId: g.storeId, summary: `${g.name}: ${parts.join(", ")} ${scopeText(false, links)}`, scope: scopeKind(false, links) };
+      }
+
+      const data: Data = {};
+      if (patch.type !== undefined) data.type = patch.type?.trim().toLowerCase() || null;
+      if (patch.allowedPrefixes !== undefined) data.allowedPrefixes = normPrefixes(patch.allowedPrefixes);
+      if (patch.prefixPriceRules !== undefined) {
+        const r = normRules(patch.prefixPriceRules);
+        data.prefixPriceRules = Object.keys(r).length ? r : Prisma.DbNull;
+      }
+      if (patch.posHidden !== undefined) data.posHidden = patch.posHidden;
+      if (patch.posColor !== undefined) data.posColor = patch.posColor;
+      if (patch.timeSlotIds !== undefined) data.timeSlotIds = [...new Set(patch.timeSlotIds)];
+      const updated = await rec.update<PosGroupRow>("modifierGroup", groupId, data);
+
+      // Items' own order-screen values: drop the ones that now match the shared group.
+      let kept = 0;
+      for (const l of allLinks) {
+        const clear: Data = {};
+        const keep = (f: PosGroupField, same: boolean, has: boolean) => {
+          if (!has) return;
+          if (same || opts.resetConflicts) Object.assign(clear, CLEAR_POS_GROUP[f]);
+          else kept++;
+        };
+        if (perItem.allowedPrefixes !== undefined)
+          keep("prefixes", JSON.stringify(normPrefixes(l.allowedPrefixesOverride)) === JSON.stringify(normPrefixes(updated.allowedPrefixes)), l.prefixesOverrideSet);
+        if (perItem.prefixPriceRules !== undefined) keep("prefixRules", sameRules(l.prefixPriceRulesOverride, updated.prefixPriceRules), l.prefixPriceRulesOverride != null);
+        if (perItem.posColor !== undefined) keep("posColor", l.posColorOverride === updated.posColor, l.posColorOverride != null);
+        if (Object.keys(clear).length) await rec.update("itemGroupLink", l.id, clear);
+      }
+      const extra = kept ? ` (${kept} item${kept === 1 ? " keeps its" : "s keep their"} own)` : "";
+      return { storeId: g.storeId, summary: `${g.name}: ${parts.join(", ")} on all linked items${extra}`, scope: "all" };
     });
   }
 
-  /** Order-screen settings of a shared modifier (applies on every item): short name, color, show/hide. */
-  function setModifierPos(modifierId: string, patch: Partial<{ posName: string | null; posColor: string | null; posHidden: boolean }>) {
+  /**
+   * Order-screen settings of a shared modifier: button name, color, show/hide. Scope works like name / price:
+   * "all" changes the shared modifier (items' own equal values are dropped); item(s) store this item's own value.
+   */
+  function setModifierPos(
+    modifierId: string,
+    patch: Partial<{ posName: string | null; posColor: string | null; posHidden: boolean }>,
+    scope: Scope = { type: "all" },
+    opts: SetOptions = {},
+  ) {
     return run(async (tx, rec) => {
       const m = await getModifier(tx, modifierId);
-      const data: Data = {};
-      if (patch.posName !== undefined) data.posName = patch.posName?.trim() || null;
-      if (patch.posColor !== undefined) data.posColor = patch.posColor;
-      if (patch.posHidden !== undefined) data.posHidden = patch.posHidden;
-      await rec.update("modifier", modifierId, data);
-      const parts = [
-        patch.posName !== undefined ? (data.posName ? `button name → "${data.posName}"` : "button name reset") : null,
-        patch.posColor !== undefined ? (patch.posColor ? `button color → ${patch.posColor}` : "button color reset") : null,
-        patch.posHidden !== undefined ? (patch.posHidden ? "hidden on order screen" : "shown on order screen") : null,
-      ].filter(Boolean);
-      return { storeId: m.group.storeId, summary: `${m.name} (${m.group.name}): ${parts.join(", ")}`, scope: "all" };
+      const { all, links } = await linksForScope(tx, m.groupId, scope);
+      const values: Partial<Record<PosModifierField, string | boolean | null>> = {};
+      if (patch.posName !== undefined) values.posName = patch.posName?.trim() || null;
+      if (patch.posColor !== undefined) values.posColor = patch.posColor;
+      if (patch.posHidden !== undefined) values.posHidden = patch.posHidden;
+      const fields = Object.keys(values) as PosModifierField[];
+      const parts = fields.map((f) =>
+        f === "posName"
+          ? values.posName ? `button name → "${values.posName}"` : "button name reset"
+          : f === "posColor"
+            ? values.posColor ? `button color → ${values.posColor}` : "button color reset"
+            : values.posHidden ? "hidden on order screen" : "shown on order screen",
+      );
+
+      if (!all) {
+        const ov: OverridePatch = {};
+        for (const f of fields) Object.assign(ov, { [POS_MOD_COLUMN[f]]: values[f] });
+        // "No short name" on one item = use the full name there: stored as the full name.
+        if (values.posName === null && m.posName) ov.posNameOverride = m.name;
+        for (const l of links) await writeModOverride(tx, rec, l.id, m, ov);
+        return { storeId: m.group.storeId, summary: `${m.name} (${m.group.name}): ${parts.join(", ")} ${scopeText(false, links)}`, scope: scopeKind(false, links) };
+      }
+
+      const updated = await rec.update<TemplateMod>("modifier", modifierId, values);
+      let kept = 0;
+      for (const f of fields) {
+        const col = POS_MOD_COLUMN[f];
+        const ovs = await tx.modifierOverride.findMany({ where: { modifierId, NOT: { [col]: null } } });
+        for (const o of ovs) {
+          if (o[col] === values[f] || opts.resetConflicts) await writeModOverride(tx, rec, o.linkId, updated, { [col]: null });
+          else kept++;
+        }
+      }
+      const extra = kept ? ` (${kept} item${kept === 1 ? " keeps its" : "s keep their"} own)` : "";
+      return { storeId: m.group.storeId, summary: `${m.name} (${m.group.name}): ${parts.join(", ")} on all linked items${extra}`, scope: "all" };
     });
   }
 
@@ -1345,6 +1577,8 @@ export function createChangeEngine(db: DB) {
   return {
     getGroupFieldConflicts,
     getModifierFieldConflicts,
+    getModifierPosConflicts,
+    getGroupPosConflicts,
     setGroupField,
     setModifierField,
     hideModifier,

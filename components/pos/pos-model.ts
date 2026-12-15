@@ -1,7 +1,9 @@
 /**
  * Order-screen view of the menu: for a ticket line and a modifier group, what can be tapped and at what price.
- * A group the line's item is linked to is "attached" and uses the resolver's per-item values (overrides,
- * hidden modifiers, item-only modifiers). Any other group is "library" and uses the shared group's values.
+ * A group the line's item is linked to is "attached" and uses the resolver's per-item values: the same
+ * shared → this-item-only model as the menu editor (name, price, hidden, item-only modifiers, and the
+ * order-screen settings: button names / colors / show, prefixes, prefix prices, group color).
+ * Any other group is an "add-on" from the Modifier Library and uses the shared group's values.
  */
 import type { ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
 import type { PosData } from "@/lib/order/pos-data";
@@ -35,8 +37,6 @@ export type Lookups = ReturnType<typeof buildLookups>;
 export function groupView(lk: Lookups, itemId: string | null, groupId: string): GroupView | null {
   const t = lk.templates.get(groupId);
   if (!t) return null;
-  const allowedPrefixes = t.allowedPrefixes.filter(isPrefix);
-  const rules = priceRules(t.prefixPriceRules);
   const attached = itemId ? lk.items.get(itemId)?.groups.find((g) => g.groupId === groupId) : undefined;
   if (attached) {
     return {
@@ -46,17 +46,16 @@ export function groupView(lk: Lookups, itemId: string | null, groupId: string): 
       max: attached.maxSelect,
       source: "attached",
       type: t.type,
-      allowedPrefixes,
-      rules,
-      color: t.posColor,
+      allowedPrefixes: attached.allowedPrefixes.filter(isPrefix),
+      rules: priceRules(attached.prefixPriceRules),
+      color: attached.posColor,
       options: attached.modifiers
         .filter((m) => !m.posHidden)
         .map((m) => ({
           key: m.modifierId ?? m.extraId!,
           modifierId: m.modifierId ?? null,
           extraId: m.extraId ?? null,
-          // A short button name only replaces the shared name (an item's own rename wins).
-          name: m.posName && !m.overridden.includes("name") ? m.posName : m.name,
+          name: buttonName(m),
           priceCents: m.priceCents,
           inStock: m.inStock,
           color: m.posColor,
@@ -70,13 +69,23 @@ export function groupView(lk: Lookups, itemId: string | null, groupId: string): 
     max: t.maxSelect,
     source: "library",
     type: t.type,
-    allowedPrefixes,
-    rules,
+    allowedPrefixes: t.allowedPrefixes.filter(isPrefix),
+    rules: priceRules(t.prefixPriceRules),
     color: t.posColor,
     options: t.modifiers
       .filter((m) => !m.posHidden)
       .map((m) => ({ key: m.id, modifierId: m.id, extraId: null, name: m.posName || m.name, priceCents: m.priceCents, inStock: m.inStock, color: m.posColor ?? null })),
   };
+}
+
+/**
+ * The label on a modifier's button. This item's own button name wins; a shared button name is used
+ * unless the item renamed the modifier (then the item's name, which is more specific, wins).
+ */
+export function buttonName(m: ResolvedItem["groups"][number]["modifiers"][number]): string {
+  if (m.posOverridden.includes("posName") && m.posName) return m.posName;
+  if (m.posName && !m.overridden.includes("name")) return m.posName;
+  return m.name;
 }
 
 export const choiceOf = (g: GroupView, o: PosOption): ModChoice => ({

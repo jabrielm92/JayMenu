@@ -27,12 +27,12 @@ import { MenuDataProvider } from "@/components/editor/menu-data";
 import { useChange } from "@/components/editor/use-change";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { place, rowsNeeded } from "@/lib/menu/layout";
 import type { ResolvedCategory } from "@/lib/menu/resolve";
 import type { PosData } from "@/lib/order/pos-data";
 import { cn } from "@/lib/utils";
 import { ColorPicker } from "./color-picker";
+import { ItemPosControls, ShowControls } from "./item-pos-controls";
 import { PosSettingsPanel } from "./pos-settings-panel";
 import { SlotPicker, TimeSlotsManager } from "./time-slots";
 import { LayoutGrid, type GridCell } from "./layout-grid";
@@ -68,50 +68,6 @@ function RowColPicker({ value, maxRow, maxCol, onPick }: { value: Pos; maxRow: n
   );
 }
 
-/** Show on order screen · button name · time slots. */
-function ShowControls({
-  hidden,
-  onHidden,
-  name,
-  nameFallback,
-  onName,
-  slots,
-  timeSlotIds,
-  onSlots,
-}: {
-  hidden: boolean;
-  onHidden: (v: boolean) => void;
-  name?: string | null;
-  nameFallback?: string;
-  onName?: (v: string | null) => void;
-  slots: PosData["timeSlots"];
-  timeSlotIds: string[];
-  onSlots: (ids: string[]) => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        <label className="flex items-center gap-2">
-          <Switch checked={!hidden} onCheckedChange={(v) => onHidden(!v)} aria-label="Show on order screen" /> Show on order screen
-        </label>
-        {onName && (
-          <label className="flex items-center gap-2">
-            <span className="text-muted-foreground">Button name</span>
-            <Input
-              key={name ?? ""}
-              defaultValue={name ?? ""}
-              placeholder={nameFallback}
-              className="h-8 w-40"
-              onBlur={(e) => (e.target.value.trim() || null) !== (name ?? null) && onName(e.target.value.trim() || null)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
-          </label>
-        )}
-      </div>
-      <SlotPicker slots={slots} value={timeSlotIds} onChange={onSlots} />
-    </div>
-  );
-}
 
 function PinList({ title, pins, data, onSave, onSlots }: { title: string; pins: PosData["pins"]; data: PosData; onSave: (ids: string[]) => void; onSlots: (pinId: string, ids: string[]) => void }) {
   const ids = pins.map((p) => p.groupId);
@@ -164,14 +120,17 @@ function PinList({ title, pins, data, onSave, onSlots }: { title: string; pins: 
   );
 }
 
-export function PosLayoutEditor({ data }: { data: PosData }) {
+/** `start` opens on an item (from the menu editor's "Placement & color in POS Layout" link). */
+export function PosLayoutEditor({ data, start }: { data: PosData; start?: { categoryId?: string; itemId?: string } }) {
   const { run } = useChange();
   const confirm = useConfirm();
   const cats = data.menu.categories;
-  const [catId, setCatId] = useState<string | null>(cats[0]?.id ?? null);
+  const startCat = cats.find((c) => c.id === start?.categoryId);
+  const startItem = startCat?.items.find((i) => i.id === start?.itemId);
+  const [catId, setCatId] = useState<string | null>(startCat?.id ?? cats[0]?.id ?? null);
   const [barMoving, setBarMoving] = useState(false);
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [cellKey, setCellKey] = useState<string | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(startItem?.folderId ?? null);
+  const [cellKey, setCellKey] = useState<string | null>(startItem ? `item:${startItem.id}` : null);
   const [cellMoving, setCellMoving] = useState(false);
   const [newFolder, setNewFolder] = useState("");
 
@@ -246,7 +205,7 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
   const scItem = selShortcut ? allItems.get(selShortcut.itemId) : undefined;
 
   return (
-    <MenuDataProvider categories={data.menu.categories} templates={data.templates}>
+    <MenuDataProvider categories={data.menu.categories} templates={data.templates} timeSlots={data.timeSlots}>
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -452,32 +411,7 @@ export function PosLayoutEditor({ data }: { data: PosData }) {
                         }
                       />
                     </div>
-                    {selItem && (
-                      <>
-                        <ShowControls
-                          hidden={selItem.posHidden ?? false}
-                          onHidden={(v) => run(() => updateItemAction({ itemId: selItem.id, patch: { posHidden: v } }))}
-                          name={selItem.posName}
-                          nameFallback={selItem.name}
-                          onName={(v) => run(() => updateItemAction({ itemId: selItem.id, patch: { posName: v } }))}
-                          slots={data.timeSlots}
-                          timeSlotIds={selItem.timeSlotIds ?? []}
-                          onSlots={(v) => run(() => updateItemAction({ itemId: selItem.id, patch: { timeSlotIds: v } }))}
-                        />
-                        <label className="flex flex-wrap items-center gap-2 text-sm">
-                          <span className="text-muted-foreground">Modifier pop-up</span>
-                          <select
-                            value={selItem.posPopup ?? "required"}
-                            onChange={(e) => run(() => updateItemAction({ itemId: selItem.id, patch: { posPopup: e.target.value as "always" | "required" | "never" } }))}
-                            className="h-8 rounded-md border bg-background px-2"
-                          >
-                            <option value="required">Opens only if it has required choices</option>
-                            <option value="always">Always opens when added</option>
-                            <option value="never">Never opens (use the Mod Bar)</option>
-                          </select>
-                        </label>
-                      </>
-                    )}
+                    {selItem && <ItemPosControls item={selItem} slots={data.timeSlots} />}
                     {selFolder && (
                       <ShowControls
                         hidden={selFolder.posHidden ?? false}

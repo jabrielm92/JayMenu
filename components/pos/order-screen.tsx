@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { saveOrderAction } from "@/app/order/[storeId]/actions";
 import { BAR_COLS, place } from "@/lib/menu/layout";
 import type { ResolvedItem } from "@/lib/menu/resolve";
-import type { PosData } from "@/lib/order/pos-data";
+import type { MenuSource, PosData } from "@/lib/order/pos-data";
 import { armedLabel, type Armed } from "@/lib/order/prefixes";
 import { addLine, emptyTicket, modLabel, removeLine, removeMod, replaceLine, requiredRemaining, selectLine, toggleMod, type Ticket, type TicketLine } from "@/lib/order/ticket";
 import { GroupPopup } from "./group-popup";
@@ -32,7 +32,7 @@ type Popup =
   | { kind: "mod"; lineId: string; modId: string }
   | { kind: "orders" };
 
-export function OrderScreen({ data }: { data: PosData }) {
+export function OrderScreen({ data }: { data: PosData & { source: MenuSource } }) {
   const lk = useMemo(() => buildLookups(data), [data]);
   // What shows right now: not hidden on the order screen, and inside its time slots (unless "Show all times").
   const [now, setNow] = useState(() => new Date());
@@ -185,6 +185,7 @@ export function OrderScreen({ data }: { data: PosData }) {
         onOrders={() => setPopup({ kind: "orders" })}
         allTimes={data.timeSlots.length ? allTimes : null}
         onAllTimes={() => setAllTimes((v) => !v)}
+        source={data.source}
       />
 
       {popup?.kind === "groups" && (

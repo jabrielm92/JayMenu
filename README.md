@@ -77,25 +77,40 @@ There is no login: anyone with the URL can view and edit the menu. To require a 
 
 Open **`/order`** (or **Order screen** in the editor's top bar). Built for a landscape tablet (works from 1024px wide), modeled on an old in-store POS layout:
 
-- **Ticket** (left): item lines with modifier rows indented underneath. Modifiers always apply to the **selected** line (the last one added, or tap a line). Tap a selected line or a modifier for Edit mods / quantity / Remove.
+- **Ticket** (right): item lines with modifier rows indented underneath. Modifiers always apply to the **selected** line (the last one added, or tap a line). Tap a selected line or a modifier for Edit mods / quantity / Remove.
 - **Item grid**: 6 columns, saved positions with gaps allowed, and **folders** ("Cheesesteaks ▸").
 - **Mod Bar** (always visible): prefixes **No · Lite · Extra · Side · 1/2 · 1/4** (armed for the next modifier tap, e.g. Lite → Mayo = "Lite Mayo"), the modifier groups pinned for the category, and **All Mods** — the searchable Modifier Library, so *any* modifier group can be applied from *any* category (saved as `source: "library"`).
 - **Category bar** (always visible): 3×6, fixed positions and colors. A "mods" category (e.g. **Sandwich Mods**) shows a modifier group's modifiers as buttons.
 - **Required pop-up**: adding an item with required modifier groups opens a pop-up that can't be closed until every minimum is met ("You must make N selections").
-- **1/2 and 1/4** toppings are grouped under a $0 "1/2 with" line; prefix prices follow each group's rules (defaults: No/Lite $0, Extra/Side full, 1/2 half, 1/4 quarter).
+- **1/2 and 1/4** toppings print one per line with their position (`1st 1/2 Pepperoni`); prefix prices follow each group's rules (defaults: No/Lite $0, Extra/Side full, 1/2 half, 1/4 quarter).
+- **Add-ons**: a modifier applied from the Modifier Library (All Mods) that isn't one of the item's own modifier groups is tagged **add-on** on the ticket and saved orders. It uses the shared group's prices; the item's own groups use the item's values.
 - **Save order** stores the ticket (names and prices are snapshots); **Orders** shows recent ones.
 
-The order screen uses the **draft** menu and the resolver, so per-item modifier-group changes apply there too, and editor changes show up immediately.
+**The register rings from the published menu**, like customers and the public API, so half-finished edits never reach it. The bar above the ticket says which menu is showing ("Published menu v3 · 2 edits not published"). **Preview edits** shows the working copy (unpublished edits) for testing; **Back to published** returns. Stock (in / out of stock, item available) is always live — no publish needed to 86 something. If nothing was ever published (or the last version predates the order screen), the working copy shows with a **Publish** button.
+
+### One model everywhere: shared → this item only
+
+The order screen follows the same rule as the menu editor. A modifier group is shared; any item can have its own values on top, shown in **amber** with a reset, listed in **Compare with shared**, and removed automatically when they match the shared value again. Each change asks **This item only / All linked items**.
+
+| Setting | Shared (Modifier Groups) | This item only (item → modifier group → Order screen) |
+|---|---|---|
+| Name, price, min/max, hide a modifier | ✓ | ✓ (hiding here removes it from the menu **and** the order screen) |
+| Modifier button name, color, **On order screen** | ✓ | ✓ (order screen only; the menu keeps it) |
+| Prefixes, prefix prices, group button color | ✓ | ✓ |
+| Show this group in the item's pop-up | — | ✓ |
+| Type, Show in All Mods, order-screen times | ✓ | — (describe the group itself) |
+
+The three "hide" switches: **eye icon** = off this item everywhere (menu + order screen); **On order screen** = off the register only (shared or this item); **Show in this item's pop-up** = the whole group off this item's pop-up.
 
 ## POS Layout (editor) — full control of the order screen
 
-Everything here only affects the order screen (not the customer menu), is undoable, and is kept on Publish.
+Everything here only affects the order screen (not the customer menu) and is undoable. Like every edit it reaches the register when you **Publish** (or right away with **Preview edits**).
 
 - **POS Settings**: background, default item / category / folder / modifier button colors, accent (Save, Done, All Mods), button text size, category bar rows × columns, item grid columns. Default look: white background, green buttons.
 - **Time slots**: named windows (e.g. Breakfast, Mon–Fri 06:00–11:00; overnight allowed). Attach them to categories, items, folders, shortcuts, Mod Bar pins and modifier groups. The order screen's **All times** switch shows everything.
 - **Category bar & item grids**: drag-and-drop (mouse) or select → Move / row & column (touch); gaps allowed; colors; folders; **shortcuts** (an item from another category on this grid — same item, not a copy); **Show on order screen**; **Button name** (short label).
-- **Per item**: modifier pop-up opens *always*, *only if required* (default) or *never*; on an item's modifier-group card (⋯) **Hide from order-screen pop-up**; group order (⋯ → Move up / down) = pop-up order.
-- **Per modifier group** (Modifier Groups → Order screen): show in All Mods, default button color, time slots, type tag, allowed prefixes and prefix prices; each modifier's button name, color, show/hide and order.
+- **Per item** (POS Layout, or the item's **Order screen** section in Items — same controls): show, button name, times, modifier pop-up opens *always*, *only if required* (default) or *never*. Group order (⋯ → Move up / down) = pop-up order.
+- **Per modifier group** (Modifier Groups → Order screen, shared; or item → modifier group → **Order screen**, per item — see the table above).
 - **Mod Bar pins** per category and for every category, each with optional time slots.
 - **Pizza halves**: tickets print each topping with its position — `1st 1/2 Pepperoni`, `2nd 1/2 Mushrooms`, `3rd 1/4 Olives`. Prefix buttons appear in the modifier pop-ups (and on the Mod Bar only while a "mods" category is open).
 

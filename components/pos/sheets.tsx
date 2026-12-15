@@ -6,6 +6,7 @@ import { recentOrdersAction } from "@/app/order/[storeId]/actions";
 import { formatCents } from "@/lib/money";
 import { ordinal } from "@/lib/order/prefixes";
 import { Overlay } from "./group-popup";
+import { AddOnTag } from "./ticket-panel";
 
 const sheetBtn = "min-h-[48px] w-full rounded-md px-4 text-left text-base font-semibold hover:bg-[var(--pos-soft)]";
 
@@ -65,7 +66,7 @@ export function RecentOrders({ storeId, onClose }: { storeId: string; onClose: (
                   <div key={m.id} className={`flex justify-between ${m.parentDividerId ? "pl-8" : "pl-4"} text-[var(--pos-muted)]`}>
                     <span>
                       {m.kind === "divider" ? `${m.name} with` : m.parentDividerId || !m.prefix ? m.name : `${m.part ? `${ordinal(m.part)} ` : ""}${m.prefix} ${m.name}`}
-                      {m.source === "library" && <span className="ml-2 rounded bg-sky-600 px-1 font-sans text-[10px] !text-white">library</span>}
+                      {m.source === "library" && <AddOnTag />}
                     </span>
                     {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
                   </div>

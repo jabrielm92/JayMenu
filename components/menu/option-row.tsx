@@ -79,6 +79,8 @@ export type OptionRowProps = {
   onShow?: () => void;
   onDelete?: () => void;
   hideLabel?: string;
+  /** Kept on the menu but off the order screen (shared or this item's own setting). */
+  posHidden?: boolean;
   /** Copy menu entries (e.g. "Show/hide on items…", "Copy to other modifier groups…"). */
   copyMenu?: { label: string; onClick: () => void }[];
 };
@@ -99,7 +101,8 @@ export function OptionRow(p: OptionRowProps) {
         />
         {p.nameOverridden && p.onResetName && <ResetButton label="Reset name to shared" onClick={p.onResetName} />}
         {p.extra && <span className="ml-1 shrink-0 rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">this item only</span>}
-        {p.hidden && <span className="ml-1 shrink-0 text-xs text-muted-foreground">hidden here</span>}
+        {p.hidden && <span className="ml-1 shrink-0 text-xs text-muted-foreground">hidden on this item</span>}
+        {!p.hidden && p.posHidden && <span className="ml-1 shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">not on order screen</span>}
       </div>
       <div className="flex items-center">
         {p.priceOverridden && p.onResetPrice && <ResetButton label="Reset price to shared" onClick={p.onResetPrice} />}

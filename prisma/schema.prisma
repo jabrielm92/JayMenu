@@ -200,6 +200,11 @@ model ItemGroupLink {
   modOverrides   ModifierOverride[]
   extras         LinkExtraModifier[]
   posHidden      Boolean             @default(false) // not shown in this item's order-screen pop-up
+  // Order screen, this item only (unset = follow the shared modifier group)
+  prefixesOverrideSet      Boolean  @default(false)
+  allowedPrefixesOverride  String[] @default([])
+  prefixPriceRulesOverride Json?
+  posColorOverride         String?
 
   @@unique([itemId, groupId])
   @@index([groupId])
@@ -215,6 +220,10 @@ model ModifierOverride {
   priceCentsOverride Int?
   hidden             Boolean       @default(false)
   sortOrderOverride  Int?
+  // Order screen, this item only (null = follow the shared modifier)
+  posNameOverride    String?
+  posColorOverride   String?
+  posHiddenOverride  Boolean?
 
   @@unique([linkId, modifierId])
 }
@@ -227,6 +236,10 @@ model LinkExtraModifier {
   priceCents Int           @default(0)
   inStock    Boolean       @default(true)
   sortOrder  Int           @default(0)
+  // Order screen (it only exists on this item)
+  posName    String?
+  posColor   String?
+  posHidden  Boolean       @default(false)
 
   @@index([linkId])
 }

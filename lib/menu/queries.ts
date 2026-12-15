@@ -1,5 +1,6 @@
 /** Read-only queries for screens. Menu data is always shaped by lib/menu/resolve.ts. */
 import { getPrisma } from "@/lib/db";
+import type { TimeSlot } from "@/lib/order/timeslots";
 import { loadStoreInput } from "./load";
 import { resolveMenu, summarizeTemplates, toPublicMenu, type PublicMenu, type ResolvedMenu, type TemplateSummary } from "./resolve";
 
@@ -8,17 +9,20 @@ export type EditorData = {
   storeName: string;
   menu: ResolvedMenu;
   templates: TemplateSummary[];
+  /** Order-screen time slots (items, categories and groups can be limited to them). */
+  timeSlots: TimeSlot[];
 };
 
 export async function getEditorData(storeId: string): Promise<EditorData | null> {
   const db = getPrisma();
-  const [store, groups] = await Promise.all([
+  const [store, groups, timeSlots] = await Promise.all([
     loadStoreInput(db, storeId),
     db.modifierGroup.findMany({ where: { storeId }, include: { modifiers: true } }),
+    db.posTimeSlot.findMany({ where: { storeId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
   ]);
   if (!store) return null;
   const menu = resolveMenu(store);
-  return { storeId, storeName: store.name, menu, templates: summarizeTemplates(menu, groups) };
+  return { storeId, storeName: store.name, menu, templates: summarizeTemplates(menu, groups), timeSlots };
 }
 
 export async function getStoreHeader(storeId: string) {

@@ -6,18 +6,30 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import type { ResetTarget } from "@/lib/menu/changes";
 import type { ResolvedGroup, ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
 import { formatAddOn } from "@/lib/money";
+import { changedRules, PRICE_RULE_LABEL, priceRules, type PriceRule } from "@/lib/order/prefixes";
 import { cn } from "@/lib/utils";
 
 type Row = { key: string; label: string; shared: string; mine: string; differs: boolean; target?: ResetTarget };
 
 const maxText = (v: number | null) => (v === null ? "no limit" : String(v));
 const optText = (name: string, price: number) => `${name}${price ? ` ${formatAddOn(price)}` : ""}`;
+const list = (v: string[]) => v.join(", ") || "none";
+const rulesText = (v: unknown) => {
+  const r = changedRules(priceRules(v));
+  return Object.keys(r).length ? Object.entries(r).map(([p, x]) => `${p} ${PRICE_RULE_LABEL[x as PriceRule].toLowerCase()}`).join(", ") : "defaults";
+};
+/** A modifier's order-screen settings, e.g. `button "Pep" · #f59e0b · off`. */
+const posText = (m: { posName?: string | null; posColor?: string | null; posHidden?: boolean }) =>
+  [m.posName ? `button "${m.posName}"` : null, m.posColor ?? null, m.posHidden ? "off order screen" : null].filter(Boolean).join(" · ");
 
 function buildRows(group: ResolvedGroup, template: TemplateSummary): Row[] {
   const rows: Row[] = [
     { key: "name", label: "Group name", shared: template.name, mine: group.name, differs: group.overriddenFields.includes("name"), target: { kind: "group", field: "name" } },
     { key: "min", label: "Min", shared: String(template.minSelect), mine: String(group.minSelect), differs: group.overriddenFields.includes("min"), target: { kind: "group", field: "min" } },
     { key: "max", label: "Max", shared: maxText(template.maxSelect), mine: maxText(group.maxSelect), differs: group.overriddenFields.includes("max"), target: { kind: "group", field: "max" } },
+    { key: "pos-prefixes", label: "Order screen · prefixes", shared: list(template.allowedPrefixes), mine: list(group.allowedPrefixes), differs: group.posOverridden.includes("prefixes"), target: { kind: "pos", field: "prefixes" } },
+    { key: "pos-rules", label: "Order screen · prefix prices", shared: rulesText(template.prefixPriceRules), mine: rulesText(group.prefixPriceRules), differs: group.posOverridden.includes("prefixRules"), target: { kind: "pos", field: "prefixRules" } },
+    { key: "pos-color", label: "Order screen · button color", shared: template.posColor ?? "theme default", mine: group.posColor ?? "theme default", differs: group.posOverridden.includes("posColor"), target: { kind: "pos", field: "posColor" } },
   ];
   for (const t of template.modifiers) {
     const mine = group.modifiers.find((m) => m.modifierId === t.id);
@@ -25,9 +37,9 @@ function buildRows(group: ResolvedGroup, template: TemplateSummary): Row[] {
     rows.push({
       key: t.id,
       label: "Modifier",
-      shared: optText(t.name, t.priceCents),
-      mine: hidden ? "Hidden" : mine ? optText(mine.name, mine.priceCents) : "—",
-      differs: hidden || (mine?.overridden.length ?? 0) > 0,
+      shared: [optText(t.name, t.priceCents), posText(t)].filter(Boolean).join(" · "),
+      mine: hidden ? "Hidden" : mine ? [optText(mine.name, mine.priceCents), posText(mine)].filter(Boolean).join(" · ") : "—",
+      differs: hidden || (mine?.overridden.length ?? 0) > 0 || (mine?.posOverridden.length ?? 0) > 0,
       target: { kind: "modifier", modifierId: t.id },
     });
   }

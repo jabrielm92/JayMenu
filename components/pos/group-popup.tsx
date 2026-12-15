@@ -103,7 +103,7 @@ export function GroupPopup({
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-bold">{title}</h2>
           {groups.length === 1 && groups[0].source === "library" && (
-            <span className="rounded bg-[var(--pos-soft)] px-2 py-0.5 text-xs text-[var(--pos-muted)]">from Modifier Library</span>
+            <span className="rounded bg-sky-600 px-2 py-0.5 text-xs !text-white">add-on · Modifier Library</span>
           )}
         </div>
         {allowed.size > 0 && <PrefixRow prefix={prefix} onPrefix={onPrefix} allowed={allowed} />}

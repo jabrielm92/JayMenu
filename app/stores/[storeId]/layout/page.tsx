@@ -5,13 +5,15 @@ import { PosLayoutEditor } from "@/components/layout/pos-layout-editor";
 import { requireAdmin } from "@/lib/auth/guard";
 import { getPosData } from "@/lib/order/pos-data";
 
-async function LayoutContent({ params }: PageProps<"/stores/[storeId]/layout">) {
+async function LayoutContent({ params, searchParams }: PageProps<"/stores/[storeId]/layout">) {
   await connection();
   await requireAdmin();
   const { storeId } = await params;
+  const { category, item } = await searchParams;
   const data = await getPosData(storeId);
   if (!data) notFound();
-  return <PosLayoutEditor data={data} />;
+  const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+  return <PosLayoutEditor data={data} start={{ categoryId: one(category), itemId: one(item) }} />;
 }
 
 export default function LayoutPage(props: PageProps<"/stores/[storeId]/layout">) {

@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 import { formatCents } from "@/lib/money";
 import { lineTotal, modLabel, ticketTotal, type Ticket } from "@/lib/order/ticket";
 import { cn } from "@/lib/utils";
+import type { MenuSource } from "@/lib/order/pos-data";
+import { MenuSourceBar } from "./menu-source";
 
 export function TicketPanel({
   storeId,
@@ -18,7 +20,9 @@ export function TicketPanel({
   saving,
   allTimes,
   onAllTimes,
+  source,
 }: {
+  source: MenuSource;
   /** null = no time slots set up (hide the switch) */
   allTimes: boolean | null;
   onAllTimes: () => void;
@@ -59,6 +63,7 @@ export function TicketPanel({
           </Link>
         </div>
       </div>
+      <MenuSourceBar storeId={storeId} source={source} />
       <div className="min-h-0 flex-1 overflow-y-auto py-1 font-mono text-[13px]">
         {ticket.lines.length === 0 && <p className="px-3 py-6 font-sans text-sm text-[var(--pos-muted)]">Tap an item to start an order. Modifiers apply to the selected line.</p>}
         {ticket.lines.map((l) => {
@@ -82,7 +87,7 @@ export function TicketPanel({
                 >
                   <span>
                     {m.kind === "divider" ? `${modLabel(m)} with` : modLabel(m)}
-                    {m.source === "library" && <span className="ml-1.5 rounded bg-sky-600 px-1 font-sans text-[10px] !text-white">lib</span>}
+                    {m.source === "library" && <AddOnTag />}
                   </span>
                   {m.priceCents > 0 && <span>{formatCents(m.priceCents)}</span>}
                 </button>
@@ -107,5 +112,14 @@ export function TicketPanel({
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Marks a modifier applied from the Modifier Library (not one of the item's own modifier groups). */
+export function AddOnTag() {
+  return (
+    <span title="Added from the Modifier Library, not one of this item's modifier groups" className="ml-1.5 rounded bg-sky-600 px-1 font-sans text-[10px] !text-white">
+      add-on
+    </span>
   );
 }

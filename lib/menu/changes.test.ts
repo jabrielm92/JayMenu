@@ -496,3 +496,130 @@ describe("order-screen customization", () => {
     expect((await db.store.findUniqueOrThrow({ where: { id: DEMO_STORE_ID } })).posSettings).toBeNull();
   });
 });
+
+describe("order-screen settings follow the shared → this-item-only model", () => {
+  it("a modifier's button name / color / show can be set for one item; shared rows are untouched", async () => {
+    const { mod, itemId, link } = await ids();
+    const bacon = mod("Protein", "Bacon");
+    const templateBefore = await db.modifier.findUniqueOrThrow({ where: { id: bacon } });
+    const r = await engine.setModifierPos(bacon, { posName: "Bcn", posColor: "#c94a77", posHidden: true }, { type: "item", itemId: itemId("Waffle & Meat") });
+    expect(r).toMatchObject({ ok: true });
+    expect((r as { summary: string }).summary).toContain("on Waffle & Meat only");
+    // Rule 4: "This item only" never modifies the shared Modifier row.
+    expect(await db.modifier.findUniqueOrThrow({ where: { id: bacon } })).toEqual(templateBefore);
+
+    const mine = (await group("Waffle & Meat", "Protein")).modifiers.find((m) => m.modifierId === bacon)!;
+    expect(mine).toMatchObject({ posName: "Bcn", posColor: "#c94a77", posHidden: true, posOverridden: ["posName", "posColor", "posHidden"] });
+    const other = (await group("Two Eggs w/ Meat", "Protein")).modifiers.find((m) => m.modifierId === bacon)!;
+    expect(other).toMatchObject({ posName: null, posHidden: false, posOverridden: [] });
+    expect((await group("Waffle & Meat", "Protein")).isCustomized).toBe(true);
+
+    // Rule 7: setting the item back to the shared values deletes the override row.
+    await engine.setModifierPos(bacon, { posName: null, posColor: null, posHidden: false }, { type: "item", itemId: itemId("Waffle & Meat") });
+    expect(await db.modifierOverride.findUnique({ where: { linkId_modifierId: { linkId: await link("Waffle & Meat", "Protein"), modifierId: bacon } } })).toBeNull();
+  });
+
+  it("'all' changes the shared modifier, drops items' equal values and keeps different ones unless reset", async () => {
+    const { mod, itemId } = await ids();
+    const bacon = mod("Protein", "Bacon");
+    await engine.setModifierPos(bacon, { posName: "Pork B" }, { type: "item", itemId: itemId("Waffle & Meat") });
+    await engine.setModifierPos(bacon, { posName: "Bcn" }, { type: "item", itemId: itemId("Meat Omelette") });
+    const conflicts = await engine.getModifierPosConflicts(bacon, "posName", "Bcn");
+    expect(conflicts.map((c) => c.itemName)).toEqual(["Waffle & Meat"]);
+
+    const r = await engine.setModifierPos(bacon, { posName: "Bcn" }, { type: "all" });
+    expect((r as { summary: string }).summary).toContain("1 item keeps its own");
+    expect((await db.modifier.findUniqueOrThrow({ where: { id: bacon } })).posName).toBe("Bcn");
+    const name = async (n: string) => (await group(n, "Protein")).modifiers.find((m) => m.modifierId === bacon)!;
+    expect(await name("Meat Omelette")).toMatchObject({ posName: "Bcn", posOverridden: [] }); // equal → dropped
+    expect(await name("Waffle & Meat")).toMatchObject({ posName: "Pork B", posOverridden: ["posName"] }); // kept
+
+    await engine.setModifierPos(bacon, { posName: "B" }, { type: "all" }, { resetConflicts: true });
+    expect(await name("Waffle & Meat")).toMatchObject({ posName: "B", posOverridden: [] });
+  });
+
+  it("prefixes, prefix prices and group color per item; reset, undo, and shared-only fields", async () => {
+    const { groupId, itemId, link } = await ids();
+    const g = groupId("Protein");
+    const s0 = await dump();
+    await engine.setGroupPosSettings(g, { allowedPrefixes: ["No", "Extra"], prefixPriceRules: { Extra: "double" } });
+    const r = await engine.setGroupPosSettings(g, { allowedPrefixes: ["Extra", "No", "1/2"], prefixPriceRules: { Extra: "full" }, posColor: "#123456" }, { type: "item", itemId: itemId("Steak & Eggs") });
+    expect(r).toMatchObject({ ok: true });
+    const mine = await group("Steak & Eggs", "Protein");
+    expect(mine).toMatchObject({ allowedPrefixes: ["No", "Extra", "1/2"], prefixPriceRules: {}, posColor: "#123456", posOverridden: ["prefixes", "prefixRules", "posColor"] });
+    expect(await group("Meat Omelette", "Protein")).toMatchObject({ allowedPrefixes: ["No", "Extra"], prefixPriceRules: { Extra: "double" }, posColor: null, posOverridden: [] });
+    expect((await engine.getGroupPosConflicts(g, "prefixes", ["No"])).map((c) => c.itemName)).toEqual(["Steak & Eggs"]);
+
+    // Shared-only settings can't be set per item.
+    expect(await engine.setGroupPosSettings(g, { posHidden: true }, { type: "item", itemId: itemId("Steak & Eggs") })).toMatchObject({ ok: false });
+
+    // Reset one field to shared; "Reset all" clears the rest.
+    const linkId = await link("Steak & Eggs", "Protein");
+    await engine.resetOverrides(linkId, [{ kind: "pos", field: "posColor" }]);
+    expect((await group("Steak & Eggs", "Protein")).posOverridden).toEqual(["prefixes", "prefixRules"]);
+    const all = await engine.resetOverrides(linkId);
+    expect((await group("Steak & Eggs", "Protein")).posOverridden).toEqual([]);
+
+    // Undo brings the item's own JSON prefix prices back.
+    await engine.undo((all as { changeId: string }).changeId);
+    expect((await group("Steak & Eggs", "Protein")).prefixPriceRules).toEqual({});
+    // Setting the item to the shared value is the same as no override (rule 7).
+    await engine.setGroupPosSettings(g, { prefixPriceRules: { Extra: "double" }, allowedPrefixes: ["No", "Extra"] }, { type: "item", itemId: itemId("Steak & Eggs") });
+    const l = await db.itemGroupLink.findUniqueOrThrow({ where: { id: linkId } });
+    expect(l).toMatchObject({ prefixesOverrideSet: false, prefixPriceRulesOverride: null });
+    // Every change undoes back to the start.
+    const logs = await db.changeLog.findMany({ where: { undone: false }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+    for (const x of logs) expect((await engine.undo(x.id)).ok).toBe(true);
+    expect(await dump()).toEqual(s0);
+  });
+
+  it("copy with changes and detach carry the item's order-screen values", async () => {
+    const { groupId, itemId, mod, link } = await ids();
+    const g = groupId("Protein");
+    await engine.setGroupPosSettings(g, { allowedPrefixes: ["Lite"], posColor: "#abcdef" }, { type: "item", itemId: itemId("Steak & Eggs") });
+    await engine.setModifierPos(mod("Protein", "Bacon"), { posName: "Bcn" }, { type: "item", itemId: itemId("Steak & Eggs") });
+    await engine.copyGroupToItems(g, [itemId("BLT")], { fromLinkId: await link("Steak & Eggs", "Protein") });
+    const blt = await group("BLT", "Protein");
+    expect(blt).toMatchObject({ allowedPrefixes: ["Lite"], posColor: "#abcdef" });
+    expect(blt.modifiers.find((m) => m.modifierId === mod("Protein", "Bacon"))!.posName).toBe("Bcn");
+
+    await engine.detachGroup(await link("BLT", "Protein"));
+    const own = await db.modifierGroup.findFirstOrThrow({ where: { name: "Protein (BLT)" }, include: { modifiers: true } });
+    expect(own).toMatchObject({ allowedPrefixes: ["Lite"], posColor: "#abcdef" });
+    expect(own.modifiers.find((m) => m.name === "Bacon")!.posName).toBe("Bcn");
+    const detached = await group("BLT", "Protein (BLT)");
+    expect(detached.posOverridden).toEqual([]);
+  });
+
+  it("item-only modifiers have their own order-screen settings", async () => {
+    const { groupId, itemId } = await ids();
+    await engine.addModifier(groupId("Protein"), { name: "Lamb", priceCents: 300 }, { type: "item", itemId: itemId("Steak & Eggs") });
+    const extra = await db.linkExtraModifier.findFirstOrThrow({ where: { name: "Lamb" } });
+    await engine.updateExtra(extra.id, { posName: "Lmb", posHidden: true });
+    expect((await group("Steak & Eggs", "Protein")).modifiers.find((m) => m.extraId === extra.id)).toMatchObject({ posName: "Lmb", posHidden: true });
+  });
+});
+
+describe("the order screen rings from the published menu", () => {
+  it("published snapshot rebuilds the same menu; later draft edits don't show; stock stays live", async () => {
+    const { mod, itemId } = await ids();
+    const { loadLiveStock, loadRawSnapshot, storeInputFromRaw } = await import("./load");
+    const { resolveMenu } = await import("./resolve");
+    const { menu } = await import("@/test/db");
+    await engine.setModifierPos(mod("Protein", "Bacon"), { posName: "Bcn" }, { type: "item", itemId: itemId("Steak & Eggs") });
+    const pub = await engine.publish(DEMO_STORE_ID);
+    expect(pub.ok).toBe(true);
+    const version = await db.menuVersion.findFirstOrThrow({ where: { storeId: DEMO_STORE_ID } });
+    // Same menu as the draft at publish time.
+    expect(resolveMenu(storeInputFromRaw(JSON.parse(JSON.stringify(version.rawSnapshot))))).toEqual(JSON.parse(JSON.stringify(await menu())));
+
+    // Edit the draft after publishing: the published menu doesn't change.
+    await engine.setModifierField(mod("Protein", "Bacon"), "price", 999, { type: "all" }, { resetConflicts: true });
+    await engine.setModifierStock(mod("Protein", "Bacon"), false);
+    const live = await loadLiveStock(db, DEMO_STORE_ID);
+    const published = resolveMenu(storeInputFromRaw(JSON.parse(JSON.stringify(version.rawSnapshot)), live));
+    const bacon = published.categories.flatMap((c) => c.items).find((i) => i.id === itemId("Steak & Eggs"))!.groups.find((g) => g.name === "Protein")!.modifiers.find((m) => m.modifierId === mod("Protein", "Bacon"))!;
+    expect(bacon).toMatchObject({ priceCents: 150, posName: "Bcn", inStock: false }); // its published price (draft is now $9.99), its own button name, live stock
+    expect((await loadRawSnapshot(db, DEMO_STORE_ID)).pins).toBeDefined();
+  });
+});

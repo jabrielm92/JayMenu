@@ -44,6 +44,11 @@ export type LinkInput = {
   maxOverrideSet: boolean;
   /** Not shown in this item's order-screen pop-up */
   posHidden?: boolean;
+  // Order screen, this item only (optional so older callers/tests needn't pass them)
+  prefixesOverrideSet?: boolean;
+  allowedPrefixesOverride?: string[];
+  prefixPriceRulesOverride?: unknown;
+  posColorOverride?: string | null;
 };
 
 export type ModifierOverrideInput = {
@@ -52,6 +57,10 @@ export type ModifierOverrideInput = {
   priceCentsOverride: number | null;
   hidden: boolean;
   sortOrderOverride: number | null;
+  // Order screen, this item only (null = follow the shared modifier)
+  posNameOverride?: string | null;
+  posColorOverride?: string | null;
+  posHiddenOverride?: boolean | null;
 };
 
 export type ExtraInput = {
@@ -60,6 +69,9 @@ export type ExtraInput = {
   priceCents: number;
   inStock: boolean;
   sortOrder: number;
+  posName?: string | null;
+  posColor?: string | null;
+  posHidden?: boolean;
 };
 
 export type LinkWithData = LinkInput & {
@@ -141,6 +153,10 @@ export type StoreInput = {
 
 export type ModifierField = "name" | "price" | "sortOrder";
 export type GroupField = "name" | "min" | "max";
+/** Order-screen settings a modifier can have per item (same shared → this-item-only model as name / price). */
+export type PosModifierField = "posName" | "posColor" | "posHidden";
+/** Order-screen settings a modifier group can have per item. */
+export type PosGroupField = "prefixes" | "prefixRules" | "posColor";
 
 export type ResolvedModifier = {
   source: "template" | "extra";
@@ -151,10 +167,11 @@ export type ResolvedModifier = {
   inStock: boolean;
   sortOrder: number;
   overridden: ModifierField[];
-  // Order screen (shared settings of the modifier; item-only modifiers have none)
+  // Order screen: effective values for this item (shared, or this item's own)
   posName: string | null;
   posColor: string | null;
   posHidden: boolean;
+  posOverridden: PosModifierField[];
 };
 
 export type ResolvedGroup = {
@@ -172,6 +189,11 @@ export type ResolvedGroup = {
   warnings: string[];
   /** Not shown in this item's order-screen pop-up */
   posHidden: boolean;
+  // Order screen: effective values for this item (shared, or this item's own)
+  allowedPrefixes: string[];
+  prefixPriceRules: unknown;
+  posColor: string | null;
+  posOverridden: PosGroupField[];
 };
 
 export type ResolvedItem = ItemInput & { groups: ResolvedGroup[] };
@@ -215,13 +237,21 @@ export function isEmptyOverride(o: ModifierOverrideInput): boolean {
     o.nameOverride === null &&
     o.priceCentsOverride === null &&
     o.sortOrderOverride === null &&
-    !o.hidden
+    !o.hidden &&
+    o.posNameOverride == null &&
+    o.posColorOverride == null &&
+    o.posHiddenOverride == null
   );
 }
 
 /** True when the link itself carries any group-level override. */
 export function linkHasGroupOverrides(link: LinkInput): boolean {
-  return link.nameOverride !== null || link.minOverride !== null || link.maxOverrideSet;
+  return link.nameOverride !== null || link.minOverride !== null || link.maxOverrideSet || linkHasPosOverrides(link);
+}
+
+/** True when the link carries any order-screen override (prefixes, prefix prices, color). */
+export function linkHasPosOverrides(link: LinkInput): boolean {
+  return !!link.prefixesOverrideSet || link.prefixPriceRulesOverride != null || link.posColorOverride != null;
 }
 
 // ---------- Resolution ----------
@@ -278,6 +308,22 @@ export function resolveGroup(
       sort = o.sortOrderOverride;
       overridden.push("sortOrder");
     }
+    const posOverridden: PosModifierField[] = [];
+    let posName = m.posName ?? null;
+    let posColor = m.posColor ?? null;
+    let posHidden = m.posHidden ?? false;
+    if (o?.posNameOverride != null) {
+      posName = o.posNameOverride;
+      posOverridden.push("posName");
+    }
+    if (o?.posColorOverride != null) {
+      posColor = o.posColorOverride;
+      posOverridden.push("posColor");
+    }
+    if (o?.posHiddenOverride != null) {
+      posHidden = o.posHiddenOverride;
+      posOverridden.push("posHidden");
+    }
     modifiers.push({
       source: "template",
       modifierId: m.id,
@@ -286,9 +332,10 @@ export function resolveGroup(
       inStock: m.inStock, // stock is always global
       sortOrder: sort,
       overridden,
-      posName: m.posName ?? null,
-      posColor: m.posColor ?? null,
-      posHidden: m.posHidden ?? false,
+      posName,
+      posColor,
+      posHidden,
+      posOverridden,
     });
   }
 
@@ -302,9 +349,10 @@ export function resolveGroup(
       inStock: e.inStock,
       sortOrder: e.sortOrder,
       overridden: [],
-      posName: null,
-      posColor: null,
-      posHidden: false,
+      posName: e.posName ?? null,
+      posColor: e.posColor ?? null,
+      posHidden: e.posHidden ?? false,
+      posOverridden: [],
     });
   }
 
@@ -341,7 +389,29 @@ export function resolveGroup(
     hiddenModifierIds,
     warnings,
     posHidden: link.posHidden ?? false,
+    ...resolvePosGroup(link, template),
   };
+}
+
+/** Order-screen group settings for one item: the shared group's, with this item's own on top. */
+export function resolvePosGroup(link: LinkInput, template: TemplateInput) {
+  const posOverridden: PosGroupField[] = [];
+  let allowedPrefixes = template.allowedPrefixes ?? [];
+  let prefixPriceRules = template.prefixPriceRules ?? null;
+  let posColor = template.posColor ?? null;
+  if (link.prefixesOverrideSet) {
+    allowedPrefixes = link.allowedPrefixesOverride ?? [];
+    posOverridden.push("prefixes");
+  }
+  if (link.prefixPriceRulesOverride != null) {
+    prefixPriceRules = link.prefixPriceRulesOverride;
+    posOverridden.push("prefixRules");
+  }
+  if (link.posColorOverride != null) {
+    posColor = link.posColorOverride;
+    posOverridden.push("posColor");
+  }
+  return { allowedPrefixes, prefixPriceRules, posColor, posOverridden };
 }
 
 /**

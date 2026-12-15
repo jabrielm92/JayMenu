@@ -24,6 +24,8 @@
 - The app ships one store, Big Demo Diner (`prisma/big-demo-data.ts`); `/` redirects to it. Demo Diner exists only as a test fixture (`test/fixtures/demo-diner.ts`).
 - Order screen (POS): `/order/[storeId]`. Ticket logic is pure in `lib/order/ticket.ts` (tested); prefix price rules in `lib/order/prefixes.ts`; grid placement in `lib/menu/layout.ts`. Attached groups go through the resolver (`components/pos/pos-model.ts`), library groups use the shared group. Orders are saved by `lib/order/orders.ts` (not menu edits, so no ChangeLog). Layout/pins/prefix settings ARE menu edits → `lib/menu/changes.ts`.
 - Order-screen customization: settings JSON on Store (`lib/order/settings.ts`, theme via CSS vars in `components/pos/theme.tsx`); time slots (`lib/order/timeslots.ts`, ids stored in `timeSlotIds[]` arrays); `posHidden`/`posName`/`posColor`/`posPopup` fields; `GridShortcut`. All edited through `lib/menu/changes.ts`.
+- Order screen = same shared → this-item-only model as the editor: per-item order-screen values live on `ModifierOverride` (posName/posColor/posHiddenOverride) and `ItemGroupLink` (prefixes / prefixPriceRules / posColor overrides); the resolver returns effective values + `posOverridden`. `setModifierPos` / `setGroupPosSettings` take a Scope like `setModifierField`.
+- The register (`/order`) reads the latest PUBLISHED snapshot (`getOrderScreenData` in `lib/order/pos-data.ts`, rebuilt via `storeInputFromRaw`), stock live; `?preview=1` = working copy. POS Layout and the editors always use the draft.
 - `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits.
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 

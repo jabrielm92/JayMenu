@@ -1,8 +1,11 @@
 "use client";
 
-import { ChevronLeftIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ExternalLinkIcon, Trash2Icon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { deleteItemAction, updateItemAction } from "@/app/stores/[storeId]/actions";
 import { useConfirm } from "@/components/editor/confirm";
+import { useMenuTimeSlots } from "@/components/editor/menu-data";
+import { ItemPosControls } from "@/components/layout/item-pos-controls";
 import { useChange } from "@/components/editor/use-change";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,6 +95,8 @@ export function ItemPanel({ storeId, item, templates, onClose }: { storeId: stri
           </div>
         </section>
 
+        <ItemOrderScreen storeId={storeId} item={item} />
+
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Modifier Groups</h3>
@@ -109,5 +114,22 @@ export function ItemPanel({ storeId, item, templates, onClose }: { storeId: stri
         </section>
       </div>
     </div>
+  );
+}
+
+/** The same order-screen settings POS Layout shows for this item (placement and color stay in POS Layout). */
+function ItemOrderScreen({ storeId, item }: { storeId: string; item: ResolvedItem }) {
+  const slots = useMenuTimeSlots();
+  return (
+    <section className="space-y-2 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Order screen</h3>
+        <Link href={`/stores/${storeId}/layout?category=${item.categoryId}&item=${item.id}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          Placement &amp; color in POS Layout <ExternalLinkIcon className="size-3" />
+        </Link>
+      </div>
+      <ItemPosControls item={item} slots={slots} />
+      <p className="text-xs text-muted-foreground">Each modifier group below has its own Order screen settings (pop-up, prefixes, buttons) — shared, or this item only.</p>
+    </section>
   );
 }

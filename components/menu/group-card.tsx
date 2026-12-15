@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, EyeIcon, EyeOffIcon, GitCompareIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, CopyIcon, GitCompareIcon, MonitorIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, UnlinkIcon } from "lucide-react";
 import { useState } from "react";
 import {
   deleteExtraAction,
   detachGroupAction,
   moveLinkAction,
-  setLinkPosHiddenAction,
   resetOverridesAction,
   unlinkGroupAction,
   updateExtraAction,
@@ -18,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import type { ResetTarget } from "@/lib/menu/changes";
 import type { ResolvedGroup, ResolvedItem, TemplateSummary } from "@/lib/menu/resolve";
 import { cn } from "@/lib/utils";
+import { PosSettings } from "@/components/groups/pos-settings";
 import { AddOptionForm } from "./add-option-form";
 import { CompareDrawer } from "./compare-drawer";
 import { MinMaxEdit } from "./min-max-edit";
@@ -41,6 +41,9 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
   const { run, confirm } = edits;
   const copy = useCopy(template);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [posOpen, setPosOpen] = useState(false);
+  const posOwn = group.posOverridden.length > 0 || group.modifiers.some((m) => m.posOverridden.length > 0);
+  const posOff = group.modifiers.filter((m) => m.posHidden).length;
   const reset = (targets?: ResetTarget[]) => run(() => resetOverridesAction({ linkId: group.linkId, targets }));
   const hiddenMods = template.modifiers.filter((m) => group.hiddenModifierIds.includes(m.id));
   const stockHint = "everywhere";
@@ -60,7 +63,7 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
           {group.overriddenFields.includes("name") && <ResetButton label="Reset name to shared" onClick={() => reset([{ kind: "group", field: "name" }])} />}
         </div>
         <SharedBadge group={group} />
-        {group.posHidden && <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">not on order screen</span>}
+        {group.posHidden && <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">not in this item&apos;s order-screen pop-up</span>}
         <Button variant="ghost" size="xs" className="ml-auto sm:ml-0" onClick={() => copy.copyGroup({ item, group })}>
           <CopyIcon /> Copy to items
         </Button>
@@ -75,8 +78,8 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
             <DropdownMenuItem disabled={last} onClick={() => run(() => moveLinkAction({ linkId: group.linkId, direction: "down" }))}>
               <ArrowDownIcon /> Move down
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => run(() => setLinkPosHiddenAction({ linkId: group.linkId, posHidden: !group.posHidden }))}>
-              {group.posHidden ? <EyeIcon /> : <EyeOffIcon />} {group.posHidden ? "Show in order-screen pop-up" : "Hide from order-screen pop-up"}
+            <DropdownMenuItem onClick={() => setPosOpen(true)}>
+              <MonitorIcon /> Order screen settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCompareOpen(true)}>
@@ -152,7 +155,8 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
               onResetName={() => reset([{ kind: "modifier", modifierId: m.modifierId!, field: "name" }])}
               onResetPrice={() => reset([{ kind: "modifier", modifierId: m.modifierId!, field: "price" }])}
               onHide={() => edits.hideModifier(m.modifierId!, m.name)}
-              hideLabel="Hide on this item"
+              hideLabel="Hide on this item (menu and order screen)"
+              posHidden={m.posHidden}
               copyMenu={[
                 { label: "Show/hide on items…", onClick: () => copy.chooseModifierItems(m.modifierId!, m.name) },
                 { label: "Copy to other modifier groups…", onClick: () => copy.copyModifierToGroups({ modifierId: m.modifierId! }, m.name) },
@@ -166,6 +170,7 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
               priceCents={m.priceCents}
               inStock={m.inStock}
               stockHint="on this item"
+              posHidden={m.posHidden}
               onName={(v) => run(() => updateExtraAction({ extraId: m.extraId, patch: { name: v } }))}
               onPrice={(v) => run(() => updateExtraAction({ extraId: m.extraId, patch: { priceCents: v } }))}
               onStock={() => run(() => updateExtraAction({ extraId: m.extraId, patch: { inStock: !m.inStock } }))}
@@ -201,6 +206,25 @@ export function GroupCard({ item, group, template, first, last }: { item: Resolv
         <div className="pt-1">
           <AddOptionForm onAdd={edits.addModifier} />
         </div>
+      </div>
+
+      <div className="border-t">
+        <button type="button" onClick={() => setPosOpen((v) => !v)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-muted/50" aria-expanded={posOpen}>
+          <MonitorIcon className="size-4 text-muted-foreground" />
+          Order screen
+          <span className="text-xs font-normal text-muted-foreground">
+            {[group.posHidden ? "not in pop-up" : null, posOff ? `${posOff} button${posOff === 1 ? "" : "s"} off` : null, group.allowedPrefixes.length ? `prefixes: ${group.allowedPrefixes.join(" ")}` : null]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {posOwn && <span className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">this item&apos;s own</span>}
+          <ChevronDownIcon className={cn("ml-auto size-4 transition-transform", posOpen && "rotate-180")} />
+        </button>
+        {posOpen && (
+          <div className="px-3 pb-3">
+            <PosSettings template={template} link={{ item, group }} />
+          </div>
+        )}
       </div>
 
       <CompareDrawer open={compareOpen} onOpenChange={setCompareOpen} item={item} group={group} template={template} onReset={reset} />
