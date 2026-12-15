@@ -29,6 +29,7 @@
 - Tickets/saved orders carry `categoryName` (OrderLine) and `groupName` (OrderLineModifier) for kitchen headings (`byCategory` / `byGroup` in `lib/order/ticket.ts`). Halves are plain `1/2 X` (no 1st/2nd).
 - `assignGroup` (items + whole categories) and `combineGroups` (new named group, optional replace) live in `lib/menu/changes.ts`; UI in `components/groups/{assign-targets,assign-group-dialog,combine-groups-dialog}.tsx`.
 - `prisma/bootstrap.ts` runs `applyPosSetup` on every production start: it only fills empty POS fields / missing demo categories, never overwrites edits (pins: all on first run, later only for groups it just created — e.g. Condiments).
+- POS app: `android/` (Java WebView + `JsBridge` → `window.JayPOS`: info / print(base64 ESC/POS to builtin|network|host:port) / testPrint / openSettings; results via `window.JayPOS_onResult`). Web helpers in `lib/pos/native.ts`. APK served from `public/downloads/` (`npm run apk`), download page `/pos-app` (open in proxy.ts).
 - Tests: `npm test` needs Postgres with the `jaymenu_test` database (`TEST_DATABASE_URL`).
 
 @AGENTS.md

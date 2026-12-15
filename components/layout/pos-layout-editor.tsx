@@ -214,9 +214,14 @@ export function PosLayoutEditor({ data, start }: { data: PosData; start?: { cate
               <h1 className="flex items-center gap-2 text-xl font-semibold">POS Layout <BetaBadge /></h1>
               <p className="text-sm text-muted-foreground">Tap a button to select it, then use Move and tap where it should go (an occupied spot swaps).</p>
             </div>
-            <Link href={`/order/${data.storeId}`} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-muted">
-              Open order screen <ExternalLinkIcon className="size-3.5" />
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/pos-app" className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-muted">
+                Get the POS app (Android)
+              </Link>
+              <Link href={`/order/${data.storeId}`} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-muted">
+                Open order screen <ExternalLinkIcon className="size-3.5" />
+              </Link>
+            </div>
           </div>
 
           <PosSettingsPanel storeId={data.storeId} settings={S} />

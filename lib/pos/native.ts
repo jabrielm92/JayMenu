@@ -1,0 +1,79 @@
+/**
+ * Bridge to the JayMenu POS Android app (android/). In a normal browser there is no bridge and
+ * every helper is a no-op / returns null, so the web app works the same everywhere.
+ */
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+type Bridge = {
+  info(): string;
+  print(requestId: string, target: string, base64: string): void;
+  testPrint(requestId: string, target: string): void;
+  openSettings(): void;
+};
+
+export type PosAppInfo = { app: string; version: string; versionCode: number; builtinPrinter: boolean; networkPrinter: string | null };
+/** "builtin" = Sunmi printer in the device; "network" = the printer set in App settings; or "host:port". */
+export type PrintTarget = "builtin" | "network" | `${string}:${number}`;
+export type PrintResult = { ok: boolean; message: string };
+
+declare global {
+  interface Window {
+    JayPOS?: Bridge;
+    JayPOS_onResult?: (id: string, ok: boolean, message: string) => void;
+  }
+}
+
+const bridge = (): Bridge | null => (typeof window !== "undefined" && window.JayPOS ? window.JayPOS : null);
+
+export const inPosApp = () => bridge() !== null;
+
+export function posAppInfo(): PosAppInfo | null {
+  const b = bridge();
+  if (!b) return null;
+  try {
+    const info = JSON.parse(b.info());
+    return info.app ? (info as PosAppInfo) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function openAppSettings() {
+  bridge()?.openSettings();
+}
+
+const pending = new Map<string, (r: PrintResult) => void>();
+
+function call(start: (b: Bridge, id: string) => void): Promise<PrintResult> {
+  const b = bridge();
+  if (!b) return Promise.resolve({ ok: false, message: "Printing needs the JayMenu POS app." });
+  window.JayPOS_onResult ??= (id, ok, message) => {
+    pending.get(id)?.({ ok, message });
+    pending.delete(id);
+  };
+  const id = Math.random().toString(36).slice(2);
+  return new Promise((resolve) => {
+    pending.set(id, resolve);
+    start(b, id);
+  });
+}
+
+/** Send ESC/POS bytes to a printer through the app. */
+export function nativePrint(target: PrintTarget, data: Uint8Array): Promise<PrintResult> {
+  let s = "";
+  for (const byte of data) s += String.fromCharCode(byte);
+  return call((b, id) => b.print(id, target, btoa(s)));
+}
+
+/** The app's own test page. */
+export function nativeTestPrint(target: PrintTarget): Promise<PrintResult> {
+  return call((b, id) => b.testPrint(id, target));
+}
+
+const noop = () => () => {};
+/** True only inside the POS app (false during server render, so hydration matches). */
+export function useInPosApp() {
+  return useSyncExternalStore(noop, inPosApp, () => false);
+}

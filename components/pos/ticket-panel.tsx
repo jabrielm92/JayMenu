@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { formatCents } from "@/lib/money";
+import { openAppSettings, useInPosApp } from "@/lib/pos/native";
 import { byCategory, byGroup, lineTotal, modLabel, ticketTotal, type Ticket } from "@/lib/order/ticket";
 import { cn } from "@/lib/utils";
 import type { MenuSource } from "@/lib/order/pos-data";
@@ -35,6 +36,7 @@ export function TicketPanel({
   onOrders: () => void;
   saving: boolean;
 }) {
+  const inApp = useInPosApp();
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" }); // braces: newer browsers return a Promise here, not a cleanup
@@ -62,6 +64,11 @@ export function TicketPanel({
           <Link href={`/stores/${storeId}/categories`} className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
             Menu Editor
           </Link>
+          {inApp && (
+            <button type="button" onClick={openAppSettings} title="POS app settings (server, printers)" className="rounded px-2 py-1.5 text-[var(--pos-muted)] hover:bg-[var(--pos-soft)]">
+              ⚙ App
+            </button>
+          )}
         </div>
       </div>
       <MenuSourceBar storeId={storeId} source={source} />

@@ -129,6 +129,15 @@ Everything here only affects the order screen (not the customer menu) and is und
 - **Mod Bar pins** per category and for every category, each with optional time slots.
 - **Pizza halves**: tickets print `1/2 Pepperoni`, `1/2 Mushrooms`, `1/4 Olives` — one topping per line. Prefix buttons appear in the modifier pop-ups (and on the Mod Bar only while a "mods" category is open).
 
+## POS app (Android, e.g. Sunmi T3)
+
+`android/` is a small Android app (plain Java WebView, no framework) that opens JayMenu full screen — order screen and Menu Editor — and adds printing through `window.JayPOS` (`lib/pos/native.ts` on the web side; only pages from the configured server may use it).
+
+- **Install**: open **`/pos-app`** on the device → Download APK → Install (allow "unknown apps" once). Also linked from POS Layout.
+- **App settings** (**⚙ App** on the ticket, only shown inside the app): server address, start page, network printer IP/port, **Test built-in printer** / **Test network printer**.
+- **Printers**: the built-in Sunmi printer (Sunmi printer service, raw ESC/POS) and network ESC/POS printers on port 9100 (default `10.15.101.112`).
+- **Build a new APK**: `npm run apk` (needs JDK 17+ and the Android SDK, `ANDROID_HOME` or `android/local.properties`), bump `versionCode`/`versionName` in `android/app/build.gradle` and `lib/pos/app-release.ts`, commit `public/downloads/jaymenu-pos.apk`. It is signed with the committed **demo** key (`android/app/demo.keystore`) so new APKs install over old ones — fine for an office demo, not for an app store.
+
 ## Public API
 
 `GET /api/public/stores/{storeId}/menu` returns the latest **published** menu (no auth). Draft edits never appear here until you Publish. The demo store id is `big-demo-diner`.
